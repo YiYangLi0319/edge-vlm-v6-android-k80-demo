@@ -1,0 +1,84 @@
+--------- beginning of main
+11-30 23:06:45.455  7195  7195 I EdgeVLMDemo: device=Xiaomi 24117RK2CC / 16 / arm64-v8a
+11-30 23:06:45.455  7195  7195 I EdgeVLMDemo: nativeLibDir=/data/app/~~VGKiAe5pLtd4eNhjaUDeNg==/com.kuaishou.edgevlm-SNleZCrfackXPFsljVxTqw==/lib/arm64
+11-30 23:06:45.456  7195  7195 I EdgeVLMDemo: filesDir=/data/user/0/com.kuaishou.edgevlm/files
+11-30 23:06:45.549  7195  7195 I EdgeVLMDemo: == environment ==
+11-30 23:06:45.549  7195  7195 I EdgeVLMDemo: model.gguf   241747456 B
+11-30 23:06:45.550  7195  7195 I EdgeVLMDemo: mmproj.gguf  58218688 B
+11-30 23:06:45.550  7195  7195 I EdgeVLMDemo: image        245235 B
+11-30 23:06:45.550  7195  7195 I EdgeVLMDemo: cli(after)   9927056 B
+11-30 23:06:45.550  7195  7195 I EdgeVLMDemo: cli(before)  72096 B
+11-30 23:06:45.550  7195  7195 I EdgeVLMDemo: cli(gpu)     14010032 B
+11-30 23:06:45.550  7195  7195 I EdgeVLMDemo: cli(vulkan)  47163928 B
+11-30 23:06:45.550  7195  7195 I EdgeVLMDemo: total        299.97 MB
+11-30 23:07:12.615  7195 29727 I EdgeVLMDemo: ================ K80 COMPLETE 5-GROUP SUITE ================
+11-30 23:07:12.616  7195 29727 I EdgeVLMDemo: device=Xiaomi 24117RK2CC (zorn/qcom) Android 16 SDK=36
+11-30 23:07:12.616  7195 29727 I EdgeVLMDemo: cpu_max_mhz=[2265,2265,3148,3148,3148,2956,2956,3302] bigCores=6 i8mm=true temp=35.5°C
+11-30 23:07:12.617  7195 29727 I EdgeVLMDemo: vulkan=Vulkan0: Adreno (TM) 750 (15196 MiB, 15196 MiB free)
+11-30 23:07:12.617  7195 29727 I EdgeVLMDemo: opencl=NONE (icd=/vendor/lib64/libOpenCL.so)
+11-30 23:07:12.617  7195 29727 I EdgeVLMDemo: model=241747456 B (a01c21adaba9) mmproj=58218688 B (eb5f7b2efe08) total=299.97 MB
+11-30 23:07:12.618  7195 29727 I EdgeVLMDemo: === [1/5 G0_base_before] warmup + 5 imgs, libmtmdcli_base.so temp=35.5°C ===
+11-30 23:07:34.985  7195 29727 I EdgeVLMDemo:   [G0][warmup] wall=22.36s peak=3537MB rc=0
+11-30 23:07:56.962  7195 29727 I EdgeVLMDemo:   [G0][0] wall=21.94s peak=3545MB
+11-30 23:08:20.965  7195 29727 I EdgeVLMDemo:   [G0][1] wall=23.95s peak=3545MB
+11-30 23:08:46.032  7195 29727 I EdgeVLMDemo:   [G0][2] wall=25.02s peak=3545MB
+11-30 23:09:10.878  7195 29727 I EdgeVLMDemo:   [G0][3] wall=24.79s peak=3545MB
+11-30 23:09:51.211  7195 29727 I EdgeVLMDemo:   [G0][4] wall=40.27s peak=3545MB
+11-30 23:09:51.216  7195 29727 I EdgeVLMDemo: [G0_base_before] DONE mean5=27.20s peak=3545MB T=35.5->35.5°C
+11-30 23:09:51.252  7195 29727 I EdgeVLMDemo: [cooldown 6s before G1_cpu_big, temp=35.5°C]
+11-30 23:09:57.267  7195 29727 I EdgeVLMDemo: === [2/4 G1_cpu_big] 10 imgs, exe=libmtmdcli_k80.so t=6 ngl=0 temp=35.5°C ===
+11-30 23:10:02.800  7195 29727 I EdgeVLMDemo: [G1_cpu_big] READY load=5.53s (MLF_READY 380 24880660)
+11-30 23:10:15.633  7195 29727 I EdgeVLMDemo:   [G1_cpu_big][0] wall=12.83s tok=88
+11-30 23:10:27.961  7195 29727 I EdgeVLMDemo:   [G1_cpu_big][1] wall=12.32s tok=70
+11-30 23:10:40.249  7195 29727 I EdgeVLMDemo:   [G1_cpu_big][2] wall=12.28s tok=72
+11-30 23:10:52.481  7195 29727 I EdgeVLMDemo:   [G1_cpu_big][3] wall=12.23s tok=66
+11-30 23:11:05.117  7195 29727 I EdgeVLMDemo:   [G1_cpu_big][4] wall=12.63s tok=70
+11-30 23:11:18.399  7195 29727 I EdgeVLMDemo:   [G1_cpu_big][5] wall=13.27s tok=82
+11-30 23:11:32.000  7195 29727 I EdgeVLMDemo:   [G1_cpu_big][6] wall=13.57s tok=92
+11-30 23:11:45.157  7195 29727 I EdgeVLMDemo:   [G1_cpu_big][7] wall=13.15s tok=77
+11-30 23:11:58.368  7195 29727 I EdgeVLMDemo:   [G1_cpu_big][8] wall=13.21s tok=79
+11-30 23:12:11.785  7195 29727 I EdgeVLMDemo:   [G1_cpu_big][9] wall=13.39s tok=88
+11-30 23:12:12.030  7195 29727 I EdgeVLMDemo: [G1_cpu_big] DONE [CPU] load=5.53s cold1=18.36s mean10=12.89s match5=12.46s amort=13.44s peak=595MB pwr=0.91W (3.26mWh/img) T=35.5->35.5°C A==A:true G0==Gx:false
+11-30 23:12:12.031  7195 29727 I EdgeVLMDemo: [cooldown 6s before G2_opencl_f16, temp=35.5°C]
+11-30 23:12:18.056  7195 29727 I EdgeVLMDemo: === [3/4 G2_opencl_f16] 10 imgs, exe=libmtmdcli_opencl.so t=6 ngl=99 mmproj=GPU remap=F16 temp=35.5°C ===
+11-30 23:13:11.828  7195 29727 I EdgeVLMDemo: [G2_opencl_f16] READY load=53.77s (MLF_READY 380 24880660)
+11-30 23:13:18.109  7195 29727 I EdgeVLMDemo:   [G2_opencl_f16][0] wall=6.28s tok=83
+11-30 23:13:23.670  7195 29727 I EdgeVLMDemo:   [G2_opencl_f16][1] wall=5.56s tok=70
+11-30 23:13:29.358  7195 29727 I EdgeVLMDemo:   [G2_opencl_f16][2] wall=5.68s tok=72
+11-30 23:13:34.743  7195 29727 I EdgeVLMDemo:   [G2_opencl_f16][3] wall=5.38s tok=66
+11-30 23:13:40.406  7195 29727 I EdgeVLMDemo:   [G2_opencl_f16][4] wall=5.66s tok=71
+11-30 23:13:46.735  7195 29727 I EdgeVLMDemo:   [G2_opencl_f16][5] wall=6.33s tok=84
+11-30 23:13:53.521  7195 29727 I EdgeVLMDemo:   [G2_opencl_f16][6] wall=6.78s tok=92
+11-30 23:14:00.232  7195 29727 I EdgeVLMDemo:   [G2_opencl_f16][7] wall=6.71s tok=92
+11-30 23:14:06.256  7195 29727 I EdgeVLMDemo:   [G2_opencl_f16][8] wall=6.02s tok=79
+11-30 23:14:12.540  7195 29727 I EdgeVLMDemo:   [G2_opencl_f16][9] wall=6.28s tok=83
+11-30 23:14:12.796  7195 29727 I EdgeVLMDemo: [G2_opencl_f16] DONE [CPU-FB] load=53.77s cold1=60.05s mean10=6.07s match5=5.71s amort=11.44s peak=1475MB pwr=2.44W (4.11mWh/img) T=35.5->35.5°C A==A:true G0==Gx:false
+11-30 23:14:12.798  7195 29727 I EdgeVLMDemo: [cooldown 6s before G3_opencl_q8, temp=35.5°C]
+11-30 23:14:18.814  7195 29727 I EdgeVLMDemo: === [4/4 G3_opencl_q8] 10 imgs, exe=libmtmdcli_opencl.so t=6 ngl=99 mmproj=GPU remap=Q8_0 temp=35.5°C ===
+11-30 23:14:27.835  7195 29727 I EdgeVLMDemo: [G3_opencl_q8] READY load=9.02s (MLF_READY 380 24880660)
+11-30 23:14:34.120  7195 29727 I EdgeVLMDemo:   [G3_opencl_q8][0] wall=6.28s tok=82
+11-30 23:14:39.768  7195 29727 I EdgeVLMDemo:   [G3_opencl_q8][1] wall=5.64s tok=68
+11-30 23:14:45.460  7195 29727 I EdgeVLMDemo:   [G3_opencl_q8][2] wall=5.67s tok=72
+11-30 23:14:50.920  7195 29727 I EdgeVLMDemo:   [G3_opencl_q8][3] wall=5.45s tok=66
+11-30 23:14:56.524  7195 29727 I EdgeVLMDemo:   [G3_opencl_q8][4] wall=5.60s tok=71
+11-30 23:15:02.391  7195 29727 I EdgeVLMDemo:   [G3_opencl_q8][5] wall=5.86s tok=76
+11-30 23:15:08.350  7195 29727 I EdgeVLMDemo:   [G3_opencl_q8][6] wall=5.95s tok=77
+11-30 23:15:14.994  7195 29727 I EdgeVLMDemo:   [G3_opencl_q8][7] wall=6.63s tok=92
+11-30 23:15:21.125  7195 29727 I EdgeVLMDemo:   [G3_opencl_q8][8] wall=6.12s tok=80
+11-30 23:15:27.452  7195 29727 I EdgeVLMDemo:   [G3_opencl_q8][9] wall=6.32s tok=82
+11-30 23:15:27.672  7195 29727 I EdgeVLMDemo: [G3_opencl_q8] DONE [CPU-FB] load=9.02s cold1=15.30s mean10=5.95s match5=5.73s amort=6.85s peak=450MB pwr=1.52W (2.52mWh/img) T=35.5->35.5°C A==A:true G0==Gx:false
+11-30 23:15:27.784  7195 29727 I EdgeVLMDemo: ============ K80 1-SCREEN SCOREBOARD ============
+11-30 23:15:27.784  7195 29727 I EdgeVLMDemo: Xiaomi 24117RK2CC | i8mm=true | big=6 | 35.5->35.5C
+11-30 23:15:27.784  7195 29727 I EdgeVLMDemo: CL: NONE
+11-30 23:15:27.784  7195 29727 I EdgeVLMDemo: GGUF 299.97MB (m:a01c21ad p:eb5f7b2e)
+11-30 23:15:27.784  7195 29727 I EdgeVLMDemo: G0(5): mean=27.20s (w=22.4s) peak=3545MB
+11-30 23:15:27.784  7195 29727 I EdgeVLMDemo: GRP       DEV     LOAD HOT5 AMOR xHOT PTS PEAK A=A
+11-30 23:15:27.784  7195 29727 I EdgeVLMDemo: G1_cpu6   CPU      5.5 12.46 13.44 2.18x  0.9  595M Y
+11-30 23:15:27.784  7195 29727 I EdgeVLMDemo: G2_clF16  CPU-FB   53.8 5.71 11.44 4.76x 12.9 1475M Y
+11-30 23:15:27.784  7195 29727 I EdgeVLMDemo: G3_clQ8   CPU-FB   9.0 5.73 6.85 4.75x 12.8  450M Y
+11-30 23:15:27.784  7195 29727 I EdgeVLMDemo: BEST=G2_opencl_f16 xHOT=4.76x xAMR=2.38x COLD1=60.05s
+11-30 23:15:27.784  7195 29727 I EdgeVLMDemo: MEM: 3545M->1475M (-58.4% => 4.0/4.0pt)
+11-30 23:15:27.784  7195 29727 I EdgeVLMDemo: G0: 一名身穿绿色吊带上衣的女性，侧身看向画面右侧，一只手臂向...
+11-30 23:15:27.784  7195 29727 I EdgeVLMDemo: BX: 一名身穿绿色吊带上衣的女性，闭眼看向手中的黄色花朵，画面...
+11-30 23:15:27.784  7195 29727 I EdgeVLMDemo: JSON已存Download | 点顶部「复制JSON」
+11-30 23:15:27.784  7195 29727 I EdgeVLMDemo: =================================================

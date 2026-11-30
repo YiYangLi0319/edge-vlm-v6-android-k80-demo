@@ -1,0 +1,22 @@
+{
+  "mode": "before_after",
+  "device": "Xiaomi M2101K9C / 13",
+  "model_dir": "/sdcard/Android/data/com.kuaishou.edgevlm/files/v34",
+  "model_bytes": 271763264,
+  "mmproj_bytes": 68049760,
+  "runs": [
+    {"arm":"before","round":1,"wall_s":29.60,"peak_mb":3575},
+    {"arm":"after","round":1,"wall_s":18.41,"peak_mb":504},
+    {"arm":"after","round":2,"wall_s":18.53,"peak_mb":504},
+    {"arm":"before","round":2,"wall_s":30.69,"peak_mb":3579},
+    {"arm":"before","round":3,"wall_s":33.94,"peak_mb":3577},
+    {"arm":"after","round":3,"wall_s":20.60,"peak_mb":504}
+  ],
+  "summary": {
+    "before_median_s": 30.69,
+    "after_median_s": 18.53,
+    "speedup": 1.656,
+    "before_peak_mb": 3577,
+    "after_peak_mb": 504
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "smoke_mode": false,
+  "device": "Xiaomi 24117RK2CC",
+  "code": "zorn",
+  "hardware": "qcom",
+  "android": "16",
+  "sdk": 36,
+  "cpu_max_mhz": [2265,2265,3148,3148,3148,2956,2956,3302],
+  "big_cores": 6,
+  "i8mm": true,
+  "vulkan_device": "Vulkan0: Adreno (TM) 750 (15196 MiB, 15196 MiB free)",
+  "opencl_device": "",
+  "opencl_icd": "/vendor/lib64/libOpenCL.so",
+  "model_bytes": 248055296,
+  "model_sha256": "9c87cfc02752cc9e8842d629d14fb83a5179e90933d9d09f0a1564b80f5897a6",
+  "mmproj_bytes": 62446432,
+  "mmproj_sha256": "b50d41b49e8a45c1cd52af920a161a6b5da65a419d398d273037e413a601a08a",
+  "results": [
+    {"group":"G0_base_before","ok":true,"n":5,"mean_s":65.666,"cold1_s":246.290,"peak_mb":3555,"temp_start_c":37.1,"temp_end_c":37.1,"ans0":"一名身穿绿色上衣的女性在室内环境中，低头看向一侧，一只手臂向前伸出，另一只手臂在下方，旁边有黄色花朵。画面底部有文字，右侧有竖排文字。","walls":[246.29,18.86,20.70,21.41,21.07]},
+    {"group":"G1a_cpu_big","ok":true,"exe":"libmtmdcli_k80.so","gpu_offload":"CPU","completed":10,"load_s":5.34,"cold1_s":14.28,"mean10_s":9.566,"match5_s":9.233,"amort_s":10.100,"peak_mb":489,"temp_start_c":37.1,"temp_end_c":37.1,"a_eq_a":true,"g0_eq_gx":false,"ans0":"一名身穿绿色上衣的女性，闭目看向一侧，一只手臂抬起，另一只手臂在前方，旁边有黄色花朵。画面底部有文字，右侧有竖排文字。","walls":[8.94,9.26,8.56,9.92,9.49,9.77,10.42,9.66,10.06,9.59],"toks":[78,68,71,90,69,84,111,81,92,78]},
+    {"group":"G1b_cpu_top4","ok":true,"exe":"libmtmdcli_k80.so","gpu_offload":"CPU","completed":10,"load_s":8.75,"cold1_s":24.42,"mean10_s":15.644,"match5_s":15.559,"amort_s":16.519,"peak_mb":487,"temp_start_c":37.1,"temp_end_c":37.1,"a_eq_a":true,"g0_eq_gx":false,"ans0":"一名身穿绿色上衣的女性在室内环境中，低头看向一侧，一只手臂抬起并伸出，另一只手臂在前方，旁边有白色柜子和粉色窗帘。画面底部有宣传文字。","walls":[15.67,15.13,15.37,16.31,15.31,15.67,16.05,15.76,15.83,15.33],"toks":[80,68,76,105,73,85,97,81,92,80]},
+    {"group":"G2a_vulkan_full","ok":false,"rc":134,"completed":0,"expected":10,"temp_start_c":37.1,"temp_end_c":37.1,"err":"...00.632.120 W WARN: This is an experimental CLI for testing multimodal capability. | 0.00.632.132 W       For normal use cases, please use the standard llama-cli | ggml_vulkan: compute pipeline creation failed for matmul_q4_k_q8_1_1: vk::Device::createComputePipeline: ErrorUnknown | libc++abi: terminating due to uncaught exception of type vk::UnknownError: vk::Device::createComputePipeline: ErrorUnknown | "},
+    {"group":"G2b_vulkan_hybrid","ok":false,"rc":134,"completed":0,"expected":10,"temp_start_c":37.1,"temp_end_c":37.1,"err":"...00.504.759 W WARN: This is an experimental CLI for testing multimodal capability. | 0.00.504.772 W       For normal use cases, please use the standard llama-cli | ggml_vulkan: compute pipeline creation failed for matmul_q4_k_q8_1_1: vk::Device::createComputePipeline: ErrorUnknown | libc++abi: terminating due to uncaught exception of type vk::UnknownError: vk::Device::createComputePipeline: ErrorUnknown | "},
+    {"group":"G3_opencl_full","ok":true,"exe":"libmtmdcli_opencl.so","gpu_offload":"CPU-FB","completed":10,"load_s":6.97,"cold1_s":20.12,"mean10_s":13.184,"match5_s":13.081,"amort_s":13.881,"peak_mb":488,"temp_start_c":37.1,"temp_end_c":37.1,"a_eq_a":true,"g0_eq_gx":false,"ans0":"一名身穿绿色上衣的女性在室内环境中，低头看向一侧，一只手臂抬起并伸出，另一只手臂在前方，旁边有白色柜子和粉色窗帘。画面底部有宣传文字。","walls":[13.15,12.67,12.91,13.82,12.85,13.38,13.65,13.06,13.33,13.02],"toks":[80,68,76,105,73,85,97,81,92,80]}
+  ]
+}

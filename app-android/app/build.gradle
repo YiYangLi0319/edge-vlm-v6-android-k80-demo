@@ -1,0 +1,41 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.kuaishou.edgevlm'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "com.kuaishou.edgevlm"
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName "1.0"
+    }
+
+    buildTypes {
+        debug {
+            debuggable true
+        }
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packaging {
+        jniLibs {
+            // keep the prebuilt llama-mtmd-cli executable as an extracted native lib
+            useLegacyPackaging = true
+        }
+    }
+
+    aaptOptions {
+        noCompress "jpeg", "gguf", "png"
+    }
+}

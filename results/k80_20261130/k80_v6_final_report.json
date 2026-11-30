@@ -1,0 +1,24 @@
+{
+  "smoke_mode": false,
+  "device": "Xiaomi 24117RK2CC",
+  "code": "zorn",
+  "hardware": "qcom",
+  "android": "16",
+  "sdk": 36,
+  "cpu_max_mhz": [2265,2265,3148,3148,3148,2956,2956,3302],
+  "big_cores": 6,
+  "i8mm": true,
+  "vulkan_device": "Vulkan0: Adreno (TM) 750 (15196 MiB, 15196 MiB free)",
+  "opencl_device": "",
+  "opencl_icd": "/vendor/lib64/libOpenCL.so",
+  "model_bytes": 241747456,
+  "model_sha256": "a01c21adaba9feddd29e3d36e8155c358577bb365ddc0ed5ba83cdf3907e22fe",
+  "mmproj_bytes": 58218688,
+  "mmproj_sha256": "eb5f7b2efe08ece0658fa3502df4776e0bfcf378812eacd39451ee6c715d93df",
+  "results": [
+    {"group":"G0_base_before","ok":true,"n":5,"warmup_s":22.36,"mean_s":27.196,"cold1_s":21.945,"peak_mb":3545,"temp_start_c":35.5,"temp_end_c":35.5,"ans0":"一名身穿绿色吊带上衣的女性，侧身看向画面右侧，一只手臂向前伸出，手中拿着黄色花朵。画面底部有仁和匠心止汗香体露国妆特字C20180715等文字。","walls":[21.94,23.95,25.02,24.79,40.27]},
+    {"group":"G1_cpu_big","ok":true,"exe":"libmtmdcli_k80.so","gpu_offload":"CPU","completed":10,"load_s":5.53,"cold1_s":18.36,"mean10_s":12.888,"match5_s":12.458,"amort_s":13.441,"peak_mb":595,"avg_power_w":0.91,"energy_mwh_per_img":3.26,"temp_start_c":35.5,"temp_end_c":35.5,"a_eq_a":true,"g0_eq_gx":false,"ans0":"一名身穿绿色吊带上衣的女性，侧身伸出右手，手指指向画面右侧，背景为室内墙面。字幕显示仁和匠心止汗香体露国牌特字C20180715。","walls":[12.83,12.32,12.28,12.23,12.63,13.27,13.57,13.15,13.21,13.39],"toks":[88,70,72,66,70,82,92,77,79,88]},
+    {"group":"G2_opencl_f16","ok":true,"exe":"libmtmdcli_opencl.so","gpu_offload":"CPU-FB","completed":10,"load_s":53.77,"cold1_s":60.05,"mean10_s":6.067,"match5_s":5.712,"amort_s":11.444,"peak_mb":1475,"avg_power_w":2.44,"energy_mwh_per_img":4.11,"temp_start_c":35.5,"temp_end_c":35.5,"a_eq_a":true,"g0_eq_gx":false,"ans0":"一名身穿绿色吊带上衣的女性，闭眼看向手中的黄色花朵，画面底部有仁和匠心止汗香体露国妆特字C20180715等文字。","walls":[6.28,5.56,5.68,5.38,5.66,6.33,6.78,6.71,6.02,6.28],"toks":[83,70,72,66,71,84,92,92,79,83]},
+    {"group":"G3_opencl_q8","ok":true,"exe":"libmtmdcli_opencl.so","gpu_offload":"CPU-FB","completed":10,"load_s":9.02,"cold1_s":15.30,"mean10_s":5.951,"match5_s":5.726,"amort_s":6.853,"peak_mb":450,"avg_power_w":1.52,"energy_mwh_per_img":2.52,"temp_start_c":35.5,"temp_end_c":35.5,"a_eq_a":true,"g0_eq_gx":false,"ans0":"一名身穿绿色吊带上衣的女性，低头看向手中的黄色花朵，画面底部有仁和匠心止汗香体露国妆特字C20180715等文字。","walls":[6.28,5.64,5.67,5.45,5.60,5.86,5.95,6.63,6.12,6.32],"toks":[82,68,72,66,71,76,77,92,80,82]}
+  ]
+}

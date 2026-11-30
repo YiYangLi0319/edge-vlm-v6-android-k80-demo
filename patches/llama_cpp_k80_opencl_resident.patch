@@ -1,0 +1,501 @@
+diff --git a/common/arg.cpp b/common/arg.cpp
+index e99b48c..0285425 100644
+--- a/common/arg.cpp
++++ b/common/arg.cpp
+@@ -39,6 +39,7 @@ static std::initializer_list<enum llama_example> mmproj_examples = {
+     LLAMA_EXAMPLE_SERVER,
+     LLAMA_EXAMPLE_CLI,
+     LLAMA_EXAMPLE_TTS,
++    LLAMA_EXAMPLE_IMATRIX, // multimodal imatrix calibration (imatrix.cpp)
+ };
+ 
+ static std::string read_file(const std::string & fname) {
+@@ -2608,7 +2609,7 @@ common_params_context common_params_parser_init(common_params & params, llama_ex
+                 params.image.emplace_back(item);
+             }
+         }
+-    ).set_examples({LLAMA_EXAMPLE_MTMD, LLAMA_EXAMPLE_CLI}));
++    ).set_examples({LLAMA_EXAMPLE_MTMD, LLAMA_EXAMPLE_CLI, LLAMA_EXAMPLE_IMATRIX}));
+     add_opt(common_arg(
+         {"--image-min-tokens"}, "N",
+         "minimum number of tokens each image can take, only used by vision models with dynamic resolution (default: read from model)",
+diff --git a/ggml/src/ggml-opencl/ggml-opencl.cpp b/ggml/src/ggml-opencl/ggml-opencl.cpp
+index 05a05fe..29075ff 100644
+--- a/ggml/src/ggml-opencl/ggml-opencl.cpp
++++ b/ggml/src/ggml-opencl/ggml-opencl.cpp
+@@ -11625,6 +11625,8 @@ inline bool use_adreno_kernels(const ggml_backend_opencl_context *backend_ctx, c
+     // weight of ne1 = 2880 is a multiple of 64 but not 128 and is correct.
+     switch (tensor->type) {
+         case GGML_TYPE_Q4_K:
++            if (getenv("GGML_OPENCL_NO_ADRENO_Q4K") != nullptr) return false;
++            return threashold_ok && tensor->ne[1] % 64 == 0;
+         case GGML_TYPE_Q5_K:
+         case GGML_TYPE_Q6_K:
+         case GGML_TYPE_Q8_0:
+@@ -12052,6 +12054,9 @@ static inline bool q4_K_weight_image_fits(const ggml_backend_opencl_context *bac
+ }
+ 
+ static inline bool use_flat_gemv_for_large_m_q4_K(const ggml_backend_opencl_context *backend_ctx, const ggml_tensor *tensor) {
++    if (getenv("GGML_OPENCL_NO_ADRENO_Q4K") != nullptr) {
++        return true;
++    }
+     if (tensor->ne[1] % 4 != 0 && tensor->ne[2] == 1 && tensor->ne[3] == 1) {
+         return true;
+     }
+diff --git a/ggml/src/ggml-vulkan/ggml-vulkan.cpp b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+index 60cebe4..d08c990 100644
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -2175,7 +2175,7 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+             if (!ggml_vk_matmul_shmem_support(device, s_warptile_mmq, false, t)) {
+                 std::cerr << "ggml_vulkan: Error: Shared memory size too small for matrix multiplication." << std::endl;
+                 throw std::runtime_error("Shared memory size too small for matrix multiplication.");
+-            } else if (!ggml_vk_matmul_shmem_support(device, m_warptile_mmq, false, t)) {
++            } else if (getenv("GGML_VK_SMALL_TILE") != nullptr || !ggml_vk_matmul_shmem_support(device, m_warptile_mmq, false, t)) {
+                 device->mul_mat_m[i] = false;
+                 device->mul_mat_l[i] = false;
+             } else if (!ggml_vk_matmul_shmem_support(device, l_warptile_mmq, false, t)) {
+@@ -2187,7 +2187,7 @@ void ggml_vk_load_shaders(vk_device& device, vk_pipeline requested) {
+                 device->mul_mat_id_s[i] = false;
+                 device->mul_mat_id_m[i] = false;
+                 device->mul_mat_id_l[i] = false;
+-            } else if (!ggml_vk_matmul_shmem_support(device, m_warptile_mmqid, true, t)) {
++            } else if (getenv("GGML_VK_SMALL_TILE") != nullptr || !ggml_vk_matmul_shmem_support(device, m_warptile_mmqid, true, t)) {
+                 device->mul_mat_id_m[i] = false;
+                 device->mul_mat_id_l[i] = false;
+             } else if (!ggml_vk_matmul_shmem_support(device, l_warptile_mmqid, true, t)) {
+@@ -5138,15 +5138,20 @@ vk_device ggml_vk_get_device(size_t idx) {
+         device->workgroup_memory_explicit_layout_16bit = false;
+ #endif
+ 
+-        device->pipeline_robustness = pl_robustness_features.pipelineRobustness;
++        device->pipeline_robustness = pl_robustness_features.pipelineRobustness &&
++                                      getenv("GGML_VK_DISABLE_ROBUSTNESS") == nullptr;
+ 
+         device->multi_add = vk12_props.shaderRoundingModeRTEFloat16 &&
+                             device->properties.limits.maxPushConstantsSize >= sizeof(vk_op_multi_add_push_constants) &&
+                             getenv("GGML_VK_DISABLE_MULTI_ADD") == nullptr;
+ 
+         device->shader_int64 = device_features2.features.shaderInt64;
+-        device->buffer_device_address = vk12_features.bufferDeviceAddress;
+-        device->vulkan_memory_model = vk12_features.vulkanMemoryModel;
++        // 1.1-only drivers (e.g. Adreno 642) cannot dispatch core-1.2 entry points: the queried
++        // Vulkan12Features struct is meaningless there and the function pointer is null -> SIGSEGV.
++        const bool has_vk12_core = device->properties.apiVersion >= VK_API_VERSION_1_2 &&
++                                   getenv("GGML_VK_FORCE_DISABLE_VK12") == nullptr;
++        device->buffer_device_address = has_vk12_core && vk12_features.bufferDeviceAddress;
++        device->vulkan_memory_model = has_vk12_core && vk12_features.vulkanMemoryModel;
+         device->shader_clock = shader_clock_support && shader_clock_features.shaderDeviceClock;
+ 
+         if (device->subgroup_size_control) {
+@@ -5156,10 +5161,12 @@ vk_device ggml_vk_get_device(size_t idx) {
+         }
+ 
+         device->subgroup_size_control = device->subgroup_size_control &&
++                getenv("GGML_VK_DISABLE_SSC") == nullptr &&
+                 (subgroup_size_control_props.requiredSubgroupSizeStages & vk::ShaderStageFlagBits::eCompute) &&
+                 subgroup_size_control_features.subgroupSizeControl;
+ 
+-        device->subgroup_require_full_support = subgroup_size_control_features.computeFullSubgroups;
++        device->subgroup_require_full_support = subgroup_size_control_features.computeFullSubgroups &&
++                getenv("GGML_VK_DISABLE_SSC") == nullptr;
+ 
+ #if defined(VK_KHR_cooperative_matrix)
+         device->coopmat_support = device->coopmat_support && coopmat_features.cooperativeMatrix;
+diff --git a/src/llama-model-loader.cpp b/src/llama-model-loader.cpp
+index 808fb44..0036af3 100644
+--- a/src/llama-model-loader.cpp
++++ b/src/llama-model-loader.cpp
+@@ -1472,7 +1472,21 @@ struct ggml_tensor * llama_model_loader::create_tensor(
+ 
+     const bool duplicated = flags & TENSOR_DUPLICATED;
+ 
+-    struct ggml_tensor * tensor = ggml_dup_tensor(ctx, &t_meta);
++    // Optional load-time GPU dequant/requant (storage stays ultra-compact GGUF; runtime uses fast bug-free Adreno F16/Q8_0/Q4_0)
++    ggml_type gpu_dst_ty = t_meta.type;
++    if (!ggml_backend_buft_is_host(buft) && ggml_is_quantized(t_meta.type)) {
++        const char * env_ty = getenv("LLAMA_GPU_LOAD_TYPE");
++        if (env_ty != nullptr) {
++            if (strcmp(env_ty, "F16") == 0) gpu_dst_ty = GGML_TYPE_F16;
++            else if (strcmp(env_ty, "Q8_0") == 0) gpu_dst_ty = GGML_TYPE_Q8_0;
++            else if (strcmp(env_ty, "Q4_0") == 0) gpu_dst_ty = GGML_TYPE_Q4_0;
++            if (t_meta.ne[0] % ggml_blck_size(gpu_dst_ty) != 0) gpu_dst_ty = t_meta.type;
++        }
++    }
++
++    struct ggml_tensor * tensor = (gpu_dst_ty != t_meta.type)
++        ? ggml_new_tensor(ctx, gpu_dst_ty, ggml_n_dims(&t_meta), t_meta.ne)
++        : ggml_dup_tensor(ctx, &t_meta);
+     ggml_set_name(tensor, ggml_get_name(&t_meta));
+ 
+     if (duplicated) {
+@@ -1792,9 +1806,42 @@ bool llama_model_loader::load_all_data(
+         }
+ 
+         size_t n_size = ggml_nbytes(cur);
++        const ggml_type src_ty = weight->tensor->type;
++        const size_t src_size = ggml_nbytes(weight->tensor);
++        const bool need_convert = (cur->type != src_ty) && ggml_is_quantized(src_ty);
+ 
+         const bool from_mapping = use_mmap || lazy.has(cur);
+ 
++        if (need_convert) {
++            std::vector<uint8_t> raw_buf;
++            const uint8_t * src_ptr = nullptr;
++            if (from_mapping) {
++                const auto & mapping = mappings.at(weight->idx);
++                src_ptr = (const uint8_t *) mapping->addr() + weight->offs;
++            } else {
++                const auto & file = files.at(weight->idx);
++                raw_buf.resize(src_size);
++                file->seek(weight->offs, SEEK_SET);
++                file->read_raw(raw_buf.data(), src_size);
++                src_ptr = raw_buf.data();
++            }
++            const int64_t nelem = ggml_nelements(cur);
++            std::vector<float> f32_buf(nelem);
++            const auto * tr = ggml_get_type_traits(src_ty);
++            GGML_ASSERT(tr && tr->to_float);
++            tr->to_float(src_ptr, f32_buf.data(), nelem);
++            std::vector<uint8_t> dst_buf(n_size);
++            if (cur->type == GGML_TYPE_F16) {
++                ggml_fp32_to_fp16_row(f32_buf.data(), (ggml_fp16_t *) dst_buf.data(), nelem);
++            } else {
++                ggml_quantize_init(cur->type);
++                ggml_quantize_chunk(cur->type, f32_buf.data(), dst_buf.data(), 0, ggml_nrows(cur), cur->ne[0], nullptr);
++            }
++            ggml_backend_tensor_set(cur, dst_buf.data(), 0, n_size);
++            size_done += src_size;
++            continue;
++        }
++
+         if (from_mapping) {
+             const auto & mapping = mappings.at(weight->idx);
+             uint8_t * data = (uint8_t *) mapping->addr() + weight->offs;
+diff --git a/tools/imatrix/CMakeLists.txt b/tools/imatrix/CMakeLists.txt
+index 361c457..236595f 100644
+--- a/tools/imatrix/CMakeLists.txt
++++ b/tools/imatrix/CMakeLists.txt
+@@ -1,6 +1,6 @@
+ set(TARGET llama-imatrix)
+ add_executable(${TARGET} imatrix.cpp)
+-target_link_libraries(${TARGET} PRIVATE llama-common llama ${CMAKE_THREAD_LIBS_INIT})
++target_link_libraries(${TARGET} PRIVATE llama-common llama mtmd ${CMAKE_THREAD_LIBS_INIT})
+ target_compile_features(${TARGET} PRIVATE cxx_std_17)
+ 
+ if(LLAMA_TOOLS_INSTALL)
+diff --git a/tools/imatrix/imatrix.cpp b/tools/imatrix/imatrix.cpp
+index 7abd83e..833f032 100644
+--- a/tools/imatrix/imatrix.cpp
++++ b/tools/imatrix/imatrix.cpp
+@@ -5,6 +5,8 @@
+ #include "gguf.h"
+ #include "imatrix-loader.h"
+ #include "log.h"
++#include "mtmd.h"
++#include "mtmd-helper.h"
+ #include "speculative.h"
+ 
+ #include <chrono>
+@@ -1816,6 +1818,91 @@ static bool show_statistics(const common_params & params) {
+     return true;
+ }
+ 
++// Multimodal variant: feed real images through mmproj + the language model so the
++// callback sees activations from image-conditioned prefill instead of plain text.
++// Enabled with -mm/--mmproj plus one or more --image paths; text chunks are decoded
++// by mtmd_helper_eval_chunks on the same llama_context, so collection is unchanged.
++static bool compute_imatrix_mm(llama_context * ctx, common_params & params) {
++    if (params.image.empty()) {
++        LOG_ERR("%s: --mmproj given but no --image\n", __func__);
++        return false;
++    }
++
++    mtmd_context_params mparams = mtmd_context_params_default();
++    mparams.use_gpu          = params.mmproj_use_gpu;
++    mparams.device           = params.mmproj_device;
++    mparams.print_timings    = false;
++    mparams.n_threads        = params.cpuparams.n_threads;
++    mparams.flash_attn_type  = params.flash_attn_type;
++    mparams.warmup           = false;
++
++    mtmd_context * mctx = mtmd_init_from_file(params.mmproj.path.c_str(), llama_get_model(ctx), mparams);
++    if (mctx == nullptr) {
++        LOG_ERR("%s: failed to load mmproj '%s'\n", __func__, params.mmproj.path.c_str());
++        return false;
++    }
++
++    g_collector.set_params(params);
++
++    const std::string marker = mtmd_default_marker();
++    const std::string sys    = params.system_prompt.empty()
++        ? std::string("You are an image captioning assistant.")
++        : params.system_prompt;
++    const std::string pre    = "<|im_start|>system\n" + sys + "<|im_end|>\n<|im_start|>user\n";
++    const std::string post   = "\n<|im_end|>\n<|im_start|>assistant\n";
++
++    const mtmd_helper_init_opt opt = mtmd_helper_init_opt_default();
++
++    bool ok = true;
++    for (size_t i = 0; i < params.image.size(); ++i) {
++        const std::string & path = params.image[i];
++        mtmd_helper_bitmap_wrapper wrap = mtmd_helper_bitmap_init_from_file(mctx, path.c_str(), false, opt);
++        if (wrap.bitmap == nullptr) {
++            LOG_ERR("%s: cannot read image '%s' (skipped)\n", __func__, path.c_str());
++            ok = false;
++            continue;
++        }
++
++        mtmd_input_text t_pre  { pre.c_str(),  pre.size(),  false, true };
++        mtmd_input_text t_post { post.c_str(), post.size(), false, true };
++        mtmd_input_part parts[3] = { { &t_pre, nullptr }, { nullptr, wrap.bitmap }, { &t_post, nullptr } };
++        const mtmd_input_part * parts_ptr[3] = { &parts[0], &parts[1], &parts[2] };
++
++        mtmd_input_chunks * chunks = mtmd_input_chunks_init();
++        int32_t res = mtmd_tokenize_from_parts(mctx, chunks, parts_ptr, 3, /*add_special*/ false);
++        if (res != 0) {
++            LOG_ERR("%s: tokenize failed for '%s' (res %d)\n", __func__, path.c_str(), res);
++            mtmd_input_chunks_free(chunks);
++            mtmd_bitmap_free(wrap.bitmap);
++            ok = false;
++            continue;
++        }
++
++        // start every image from a clean sequence so chunks never exceed the context
++        llama_memory_clear(llama_get_memory(ctx), true);
++        llama_pos n_past = 0;
++        res = mtmd_helper_eval_chunks(mctx, ctx, chunks, 0, 0, params.n_batch, false, &n_past);
++        if (res != 0) {
++            LOG_ERR("%s: eval failed for '%s' (res %d)\n", __func__, path.c_str(), res);
++            mtmd_input_chunks_free(chunks);
++            mtmd_bitmap_free(wrap.bitmap);
++            ok = false;
++            continue;
++        }
++
++        LOG_INF("%s: %zu/%zu %s -> %d positions (%zu chunks)\n", __func__,
++                i + 1, params.image.size(), path.c_str(), (int) n_past,
++                mtmd_input_chunks_size(chunks));
++
++        mtmd_input_chunks_free(chunks);
++        mtmd_bitmap_free(wrap.bitmap);
++        if (wrap.video_ctx) { mtmd_helper_video_free(wrap.video_ctx); }
++    }
++
++    mtmd_free(mctx);
++    return ok;
++}
++
+ int main(int argc, char ** argv) {
+     std::setlocale(LC_NUMERIC, "C");
+ 
+@@ -1881,7 +1968,7 @@ int main(int argc, char ** argv) {
+         }
+     }
+ 
+-    if (params.prompt.empty()) {
++    if (params.prompt.empty() && params.mmproj.path.empty()) {
+         LOG_INF("No prompt provided; combining precomputed matrices only.\n");
+ 
+         if (params.in_files.empty()) {
+@@ -2035,10 +2122,19 @@ int main(int argc, char ** argv) {
+         LOG_INF("%s\n", common_params_get_system_info(params).c_str());
+     }
+ 
++    if (!params.mmproj.path.empty()) {
++        LOG_INF("%s: multimodal imatrix mode: %zu image(s) via %s\n", __func__,
++                params.image.size(), params.mmproj.path.c_str());
++        if (!compute_imatrix_mm(ctx, params)) { return 1; }
++        g_collector.save_imatrix();
++        llama_perf_context_print(ctx);
++        llama_backend_free();
++        return 0;
++    }
++
+     if (!compute_imatrix(ctx, params, n_ctx, nextn.get())) { return 1; }
+ 
+     g_collector.save_imatrix();
+-
+     LOG("\n");
+     llama_perf_context_print(ctx);
+ 
+diff --git a/tools/mtmd/mtmd-cli.cpp b/tools/mtmd/mtmd-cli.cpp
+index 8fc8d1b..03aa8ea 100644
+--- a/tools/mtmd/mtmd-cli.cpp
++++ b/tools/mtmd/mtmd-cli.cpp
+@@ -2,6 +2,7 @@
+ #include "debug.h"
+ #include "log.h"
+ #include "common.h"
++#include <iostream>
+ #include "sampling.h"
+ #include "llama.h"
+ #include "ggml.h"
+@@ -164,6 +165,13 @@ struct mtmd_cli_context {
+         mparams.print_timings    = true;
+         mparams.n_threads        = params.cpuparams.n_threads;
+         mparams.flash_attn_type  = params.flash_attn_type;
++        if (const char * v = std::getenv("MTMD_CLIP_FA"); v && v[0] != '\0') {
++            if (v[0] == '1') {
++                mparams.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
++            } else if (v[0] == '0') {
++                mparams.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_DISABLED;
++            }
++        }
+         mparams.warmup           = params.warmup;
+         mparams.image_min_tokens = params.image_min_tokens;
+         mparams.image_max_tokens = params.image_max_tokens;
+@@ -601,6 +609,90 @@ int main(int argc, char ** argv) {
+         return 1;
+     }
+ 
++    // ---------------------------------------------------------------------
++    // resident mode: one process, many images, system prompt evaluated once
++    //
++    // `MTMD_SERVE=1` makes the CLI read image paths from stdin, one per line.
++    // After the (fixed) system prompt is evaluated the full hybrid state
++    // (KV + the GDN/SSM recurrent states of Qwen3.5) is snapshotted with
++    // llama_state_seq_get_data(); every image then restores that snapshot
++    // instead of replaying those tokens.  seq_rm() cannot rewind recurrent
++    // states, hence the full-state snapshot.
++    //
++    // protocol on stdout:  MLF_READY <n_sys_tokens> <state_bytes>
++    //                      per image: "MLF_BEGIN <i>" <answer> "MLF_END <i> <wall_s> <new_tokens> <n_past>"
++    // ---------------------------------------------------------------------
++    if (getenv("MTMD_SERVE") != nullptr) {
++        const int32_t n_sys = (int32_t) ctx.n_past;
++        const size_t  snap_size = llama_state_seq_get_size(ctx.lctx, 0);
++        std::vector<uint8_t> snap(snap_size);
++        const size_t snap_got = llama_state_seq_get_data(ctx.lctx, snap.data(), snap.size(), 0);
++        printf("MLF_READY %d %zu\n", (int) n_sys, snap_got);
++        fflush(stdout);
++        LOG_INF("%s: resident mode, system prompt = %d tokens, state = %zu bytes\n",
++                __func__, (int) n_sys, snap_got);
++
++        // keep the post-system chat history: eval_message() uses
++        // add_bos = chat_history.empty(), so an empty history would inject BOS
++        std::vector<common_chat_msg> sys_history = ctx.chat_history;
++
++        std::string line;
++        int image_index = 0;
++        while (!g_is_interrupted && std::getline(std::cin, line)) {
++            line = string_strip(line);
++            if (line.empty()) {
++                continue;
++            }
++            if (line == "QUIT" || line == "quit") {
++                break;
++            }
++            const int64_t t_start = ggml_time_us();
++
++            // set_data overwrites everything: metadata-only clear is enough
++            llama_memory_clear(llama_get_memory(ctx.lctx), false);
++            if (llama_state_seq_set_data(ctx.lctx, snap.data(), snap_got, 0) != snap_got) {
++                printf("MLF_ERR %d state_restore\n", image_index);
++                fflush(stdout);
++                break;
++            }
++            ctx.n_past = n_sys;
++            ctx.chat_history = sys_history;
++            common_sampler_reset(ctx.smpl);
++            ctx.bitmaps.entries.clear();
++            ctx.videos.clear();
++            g_is_generating = true;
++
++            if (!ctx.load_media(line)) {
++                printf("MLF_ERR %d load_media\n", image_index);
++                fflush(stdout);
++                continue;
++            }
++
++            common_chat_msg msg;
++            msg.role    = "user";
++            msg.content = mtmd_default_marker() + std::string("描述图片内容。");
++            printf("MLF_BEGIN %d\n", image_index);
++            fflush(stdout);
++            if (eval_message(ctx, msg)) {
++                printf("MLF_ERR %d eval\n", image_index);
++                fflush(stdout);
++                continue;
++            }
++            if (!g_is_interrupted && generate_response(ctx, n_predict)) {
++                printf("MLF_ERR %d generate\n", image_index);
++                fflush(stdout);
++                continue;
++            }
++            const double wall = (ggml_time_us() - t_start) / 1e6;
++            printf("\nMLF_END %d %.3f %d %d\n", image_index, wall,
++                   (int) (ctx.n_past - n_sys), (int) ctx.n_past);
++            fflush(stdout);
++            image_index++;
++        }
++        llama_perf_context_print(ctx.lctx);
++        return g_is_interrupted ? 130 : 0;
++    }
++
+     if (is_single_turn) {
+         g_is_generating = true;
+         if (params.prompt.find(mtmd_default_marker()) == std::string::npos) {
+diff --git a/tools/mtmd/mtmd-model.cpp b/tools/mtmd/mtmd-model.cpp
+index 97dc475..1c50ec4 100644
+--- a/tools/mtmd/mtmd-model.cpp
++++ b/tools/mtmd/mtmd-model.cpp
+@@ -1507,7 +1507,10 @@ struct mtmd_model_loader {
+             }
+             if (cur) {
+                 tensors_to_load.push_back(cur);
+-                ggml_tensor * data_tensor = ggml_dup_tensor(model.ctx_data.get(), cur);
++                const bool up_f16 = getenv("MTMD_MMPROJ_F16") != nullptr && ggml_is_quantized(cur->type);
++                ggml_tensor * data_tensor = up_f16
++                    ? ggml_new_tensor(model.ctx_data.get(), GGML_TYPE_F16, ggml_n_dims(cur), cur->ne)
++                    : ggml_dup_tensor(model.ctx_data.get(), cur);
+                 ggml_set_name(data_tensor, cur->name);
+                 loaded_tensor_names.insert(name);
+                 cur = data_tensor;
+@@ -4426,8 +4429,24 @@ struct mtmd_model_loader {
+                     if (!fin) {
+                         throw std::runtime_error(mtmd_format("%s: failed to seek for tensor %s\n", __func__, t->name));
+                     }
++                    size_t src_bytes = ggml_nbytes(t);
+                     size_t num_bytes = ggml_nbytes(cur);
+-                    if (ggml_backend_buft_is_host(buft)) {
++                    if (cur->type == GGML_TYPE_F16 && t->type != GGML_TYPE_F16 && ggml_is_quantized(t->type)) {
++                        read_buf.resize(src_bytes);
++                        fin.read(reinterpret_cast<char *>(read_buf.data()), src_bytes);
++                        const int64_t nelem = ggml_nelements(t);
++                        std::vector<float> f32_buf(nelem);
++                        const auto * tr = ggml_get_type_traits(t->type);
++                        GGML_ASSERT(tr && tr->to_float);
++                        tr->to_float(read_buf.data(), f32_buf.data(), nelem);
++                        std::vector<ggml_fp16_t> f16_buf(nelem);
++                        ggml_fp32_to_fp16_row(f32_buf.data(), f16_buf.data(), nelem);
++                        if (ggml_backend_buft_is_host(buft)) {
++                            memcpy(cur->data, f16_buf.data(), num_bytes);
++                        } else {
++                            ggml_backend_tensor_set(cur, f16_buf.data(), 0, num_bytes);
++                        }
++                    } else if (ggml_backend_buft_is_host(buft)) {
+                         // for the CPU and Metal backend, we can read directly into the tensor
+                         fin.read(reinterpret_cast<char *>(cur->data), num_bytes);
+                     } else {
+@@ -4436,7 +4455,7 @@ struct mtmd_model_loader {
+                         fin.read(reinterpret_cast<char *>(read_buf.data()), num_bytes);
+                         ggml_backend_tensor_set(cur, read_buf.data(), 0, num_bytes);
+                     }
+-                    data_loaded += num_bytes;
++                    data_loaded += src_bytes;
+                     if (progress_callback && total_data_size > 0) {
+                         const float progress = (float)data_loaded / (float)total_data_size;
+                         if (!progress_callback(progress, progress_callback_user_data)) {
+diff --git a/tools/mtmd/mtmd-subcontext.cpp b/tools/mtmd/mtmd-subcontext.cpp
+index 078f154..9b17904 100644
+--- a/tools/mtmd/mtmd-subcontext.cpp
++++ b/tools/mtmd/mtmd-subcontext.cpp
+@@ -2614,6 +2614,7 @@ bool mtmd_subcontext::encode(mtmd_subctx_encode_params * params) {
+ 
+     mtmd_backend_cpu_set_n_threads(backends.backend_cpu, params->n_threads);
+ 
++
+     auto status = ggml_backend_sched_graph_compute(backends.sched.get(), gf);
+     if (status != GGML_STATUS_SUCCESS) {
+         LOG_ERR("%s: ggml_backend_sched_graph_compute failed with error %d\n", __func__, status);
