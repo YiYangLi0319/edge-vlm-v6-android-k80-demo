@@ -107,6 +107,58 @@ if [[ "$MODE" == "--rebuild-native" ]]; then
   if [[ -n "$LIBOMP" ]]; then
     cp "$LIBOMP" "$JNILIBS/libomp.so"
   fi
+
+  # (d) Build In-Process Main-PID JNI Shared Libraries (libedgevlm_jni.so + libedgevlm_jni_cpu.so)
+  echo "=== 3d. Building In-Process JNI libraries (libedgevlm_jni.so & libedgevlm_jni_cpu.so) ==="
+  CXX="$ANDROID_NDK/toolchains/llvm/prebuilt/$HOST_TAG/bin/clang++"
+  SYSROOT="$ANDROID_NDK/toolchains/llvm/prebuilt/$HOST_TAG/sysroot"
+  JNI_SRC="$APP/app/src/main/cpp/edgevlm_jni.cpp"
+  JNI_TMP="$NATIVE_DIR/build-jni"
+  mkdir -p "$JNI_TMP"
+  cp "$NATIVE_DIR/libOpenCL_stub.so" "$JNI_TMP/libOpenCL.so"
+
+  "$CXX" --target=aarch64-none-linux-android26 --sysroot="$SYSROOT" \
+    -std=c++17 -O3 -DNDEBUG -fPIC -DANDROID \
+    -fdata-sections -ffunction-sections -funwind-tables -fstack-protector-strong \
+    -I"$LLAMA/include" -I"$LLAMA/ggml/include" -I"$LLAMA/common" -I"$LLAMA/tools/mtmd" -I"$LLAMA/vendor" \
+    -c "$JNI_SRC" -o "$JNI_TMP/edgevlm_jni.o"
+
+  "$CXX" --target=aarch64-none-linux-android26 --sysroot="$SYSROOT" \
+    -shared -O3 -DNDEBUG -static-libstdc++ -Wl,-soname,libedgevlm_jni.so \
+    -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined -Wl,--gc-sections \
+    "$JNI_TMP/edgevlm_jni.o" \
+    "$NATIVE_DIR/build-arm64-opencl/common/libllama-common.a" \
+    "$NATIVE_DIR/build-arm64-opencl/tools/mtmd/libmtmd.a" \
+    "$NATIVE_DIR/build-arm64-opencl/common/libllama-common-base.a" \
+    "$NATIVE_DIR/build-arm64-opencl/vendor/cpp-httplib/libcpp-httplib.a" \
+    "$NATIVE_DIR/build-arm64-opencl/src/libllama.a" \
+    "$NATIVE_DIR/build-arm64-opencl/ggml/src/libggml.a" \
+    "$NATIVE_DIR/build-arm64-opencl/ggml/src/libggml-cpu.a" \
+    "$NATIVE_DIR/build-arm64-opencl/_deps/kleidiai-build/libkleidiai.a" \
+    "$NATIVE_DIR/build-arm64-opencl/ggml/src/ggml-opencl/libggml-opencl.a" \
+    "$NATIVE_DIR/build-arm64-opencl/ggml/src/libggml-base.a" \
+    "$NATIVE_DIR/build-arm64-opencl/vendor/hash/libvendor-hash.a" \
+    "$LIBOMP" -L"$JNI_TMP" -lOpenCL -llog -pthread -lm -ldl -latomic \
+    -o "$JNI_TMP/libedgevlm_jni_unstripped.so"
+  "$STRIP" -o "$JNILIBS/libedgevlm_jni.so" --strip-unneeded "$JNI_TMP/libedgevlm_jni_unstripped.so"
+
+  "$CXX" --target=aarch64-none-linux-android26 --sysroot="$SYSROOT" \
+    -shared -O3 -DNDEBUG -static-libstdc++ -Wl,-soname,libedgevlm_jni_cpu.so \
+    -Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,--no-undefined -Wl,--gc-sections \
+    "$JNI_TMP/edgevlm_jni.o" \
+    "$NATIVE_DIR/build-arm64-k80/common/libllama-common.a" \
+    "$NATIVE_DIR/build-arm64-k80/tools/mtmd/libmtmd.a" \
+    "$NATIVE_DIR/build-arm64-k80/common/libllama-common-base.a" \
+    "$NATIVE_DIR/build-arm64-k80/vendor/cpp-httplib/libcpp-httplib.a" \
+    "$NATIVE_DIR/build-arm64-k80/src/libllama.a" \
+    "$NATIVE_DIR/build-arm64-k80/ggml/src/libggml.a" \
+    "$NATIVE_DIR/build-arm64-k80/ggml/src/libggml-cpu.a" \
+    "$NATIVE_DIR/build-arm64-k80/_deps/kleidiai-build/libkleidiai.a" \
+    "$NATIVE_DIR/build-arm64-k80/ggml/src/libggml-base.a" \
+    "$NATIVE_DIR/build-arm64-k80/vendor/hash/libvendor-hash.a" \
+    "$LIBOMP" -llog -pthread -lm -ldl -latomic \
+    -o "$JNI_TMP/libedgevlm_jni_cpu_unstripped.so"
+  "$STRIP" -o "$JNILIBS/libedgevlm_jni_cpu.so" --strip-unneeded "$JNI_TMP/libedgevlm_jni_cpu_unstripped.so"
 fi
 
 echo "=== 4. Verifying jniLibs/arm64-v8a/ binaries ==="

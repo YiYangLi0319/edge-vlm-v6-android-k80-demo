@@ -18,10 +18,13 @@ repo_android_demo/
 ├── scripts/
 │   ├── build_android.sh                       # 一键构建脚本（--skip-native 快编 APK / --rebuild-native 全量重编 C++）
 │   └── run_k80_adb_bench.sh                   # Redmi K80 一键 ADB 自动化测试与 JSON/截图回传脚本
-├── app-android/                               # 完整 Android Studio / Gradle 工程（开箱即编译运行）
-│   ├── app/src/main/java/com/kuaishou/edgevlm/MainActivity.java
+├── app-android/                               # 完整 Android Studio / Gradle 工程（开箱即编译运行，支持主进程 JNI 同进程推理！）
+│   ├── app/src/main/cpp/edgevlm_jni.cpp       # C++ JNI 桥接源码（同主进程加载 model+mmproj+OpenCL/KleidiAI，零子进程）
+│   ├── app/src/main/java/com/kuaishou/edgevlm/
+│   │   ├── EdgeVlmJni.java                    # Java JNI 接口封装（自动优先加载 OpenCL JNI，无 OpenCL 时回退 CPU JNI）
+│   │   └── MainActivity.java                  # App 主入口（默认 JNI 同进程推理/基准 + 保留 CLI 基线对照）
 │   ├── app/src/main/AndroidManifest.xml       # 已声明 uses-native-library libOpenCL.so
-│   ├── app/src/main/jniLibs/arm64-v8a/        # 全套 13 个预编译 arm64-v8a .so（before/after/k80/opencl/vulkan）
+│   ├── app/src/main/jniLibs/arm64-v8a/        # 全套 15 个预编译 arm64-v8a .so（含 libedgevlm_jni.so / libedgevlm_jni_cpu.so 及 CLI 对照库）
 │   ├── app/src/main/assets/bench_imgs/        # 内置 10 张 640px 基准测试图（无需额外推图即可跑完整基准）
 │   └── app/build.gradle
 └── results/
@@ -37,8 +40,10 @@ repo_android_demo/
 
 所有优化均封装在 [`patches/llama_cpp_k80_opencl_resident.patch`](patches/llama_cpp_k80_opencl_resident.patch) 与 [`app-android/`](app-android/) 中，核心解决四类端侧性能瓶颈：
 
-1. **进程常驻化（`MTMD_SERVE=1` 消除单图冷加载开销）**：
-   - 修改 `tools/mtmd/mtmd-cli.cpp`，新增 `MTMD_SERVE=1` 交互常驻协议（`MLF_READY` / `MLF_BEGIN` / `MLF_END`），一次加载 `model.gguf + mmproj.gguf` 后连续处理多张图像并在图间严格清空 KV/SSM 状态（自动做 `A == A` 首尾复现一致性校验）。
+1. **App 主进程内原生 JNI 集成（`libedgevlm_jni.so` + `EdgeVlmJni.java`，零子进程，同 PID 执行）**：
+   - 新增 [`app-android/app/src/main/cpp/edgevlm_jni.cpp`](app-android/app/src/main/cpp/edgevlm_jni.cpp) 与 [`EdgeVlmJni.java`](app-android/app/src/main/java/com/kuaishou/edgevlm/EdgeVlmJni.java)，通过 `System.loadLibrary("edgevlm_jni")` 直接在 App **主进程（`android.os.Process.myPid() == EdgeVlmJni.nativeGetPid()`）** 内静态链接并调用 `libllama.a` + `libmtmd.a` + `libggml-opencl.a` + `libkleidiai.a`，**不启动任何 `ProcessBuilder` 子进程**，全面适配 `dumpsys meminfo` / Perfetto / Android Studio Profiler 主进程性能分析。
+   - 进程内常驻复用系统提示词状态快照（`llama_state_seq_get_data` / `llama_state_seq_set_data`，覆盖 KV 与 Qwen3.5 GDN/SSM 递归状态），一次加载连续推理多张图像且严格保证 `A == A` 逐字一致；同时提供无 `libOpenCL.so` 依赖的 `libedgevlm_jni_cpu.so` 自动兜底。
+   - 亦保留 CLI 常驻模式（`MTMD_SERVE=1`）用于与未修改官方基线 `libmtmdcli_base.so` 做同口径对照。
 2. **Snapdragon 8 Gen 3 异构大核绑定 + ARMv8.6-A KleidiAI / `i8mm` 算子编译**：
    - 使用 `-march=armv8.6-a+dotprod+i8mm+fp16` 与 `GGML_CPU_KLEIDIAI=ON` 交叉编译 `libmtmdcli_k80.so` / `libmtmdcli_opencl.so`。
    - 自动读取 `/sys/devices/system/cpu/cpu*/cpufreq/cpuinfo_max_freq` 识别 K80 的 **6 颗中大核（3.30GHz X4 + 3×3.15GHz A720 + 2×2.96GHz A720，掩码 `0xfc`）**，排除 2 颗 2.27GHz A520 小核以消除屏障同步拖尾（`-t 6 -tb 6 -C 0xfc -Cb 0xfc -ub 512`）。

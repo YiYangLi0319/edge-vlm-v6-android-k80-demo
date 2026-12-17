@@ -42,6 +42,7 @@ public class MainActivity extends Activity {
     private final StringBuilder buf = new StringBuilder();
 
     private volatile Process current;
+    private volatile long activeJniHandle = 0;
     private volatile boolean benchRunning = false;
     private volatile String lastK80ReportJson = "";
     private volatile String lastIcdTarget = "/vendor/lib64/libOpenCL.so";
@@ -87,19 +88,18 @@ public class MainActivity extends Activity {
 
         LinearLayout row1 = new LinearLayout(this);
         row1.setOrientation(LinearLayout.HORIZONTAL);
-        addBtnW(row1, "▶ K80完整4组基准", 2.2f, () -> runK80SuiteAsync(false));
+        addBtnW(row1, "▶ JNI同进程基准", 2.2f, () -> runK80JniSuiteAsync(false));
         addBtnW(row1, "复制JSON", 1.0f, this::copyLastReport);
         addBtnW(row1, "STOP", 0.8f, this::stop);
         root.addView(row1);
 
         LinearLayout row2 = new LinearLayout(this);
         row2.setOrientation(LinearLayout.HORIZONTAL);
-        addBtnW(row2, "环境", 1f, this::printEnv);
-        addBtnW(row2, "单(优)", 1f, () -> runOneAsync(true));
-        addBtnW(row2, "单(基)", 1f, () -> runOneAsync(false));
-        addBtnW(row2, "单(VK)", 1f, () -> runOneAsync(true, false, true));
-        addBtnW(row2, "单(CL)", 1f, () -> runOneAsync(true, true, false));
-        addBtnW(row2, "清屏", 1f, () -> { buf.setLength(0); out.setText(""); });
+        addBtnW(row2, "环境", 0.9f, this::printEnv);
+        addBtnW(row2, "JNI(CL)", 1.1f, () -> runOneJniAsync(true, "Q8_0"));
+        addBtnW(row2, "JNI(CPU)", 1.1f, () -> runOneJniAsync(false, ""));
+        addBtnW(row2, "CLI4组", 1.0f, () -> runK80SuiteAsync(false));
+        addBtnW(row2, "清屏", 0.8f, () -> { buf.setLength(0); out.setText(""); });
         root.addView(row2);
 
         out = new TextView(this);
@@ -126,10 +126,21 @@ public class MainActivity extends Activity {
         copyAsset("test.jpeg");
         copyAsset("image.png");
         prepareIcd();
+        if (EdgeVlmJni.LOADED) {
+            EdgeVlmJni.nativeSetPaths(getFilesDir().getAbsolutePath(), getCacheDir().getAbsolutePath());
+        }
 
         // automation hooks for adb:
-        //   am start -n com.kuaishou.edgevlm/.MainActivity --ez run true --ez after true
-        //   am start -n com.kuaishou.edgevlm/.MainActivity --ez bench true
+        //   am start -n com.kuaishou.edgevlm/.MainActivity --ez bench_jni true
+        //   am start -n com.kuaishou.edgevlm/.MainActivity --ez run_jni true --ez gpu true
+        if (getIntent().getBooleanExtra("run_jni", false)) {
+            final boolean useGpu = getIntent().getBooleanExtra("gpu", true);
+            final String lt = getIntent().getStringExtra("load_type");
+            ui.postDelayed(() -> runOneJniAsync(useGpu, lt != null ? lt : (useGpu ? "Q8_0" : "")), 1500);
+        }
+        if (getIntent().getBooleanExtra("bench_jni", false)) {
+            ui.postDelayed(() -> runK80JniSuiteAsync(false), 2000);
+        }
         if (getIntent().getBooleanExtra("run", false)) {
             final boolean after = getIntent().getBooleanExtra("after", true);
             final boolean gpu = getIntent().getBooleanExtra("gpu", false);
@@ -149,10 +160,13 @@ public class MainActivity extends Activity {
             ui.postDelayed(this::runResidentAsync, 1500);
         }
         if (getIntent().getBooleanExtra("bench_k80_all", false)) {
-            ui.postDelayed(() -> runK80SuiteAsync(false), 2500);
+            ui.postDelayed(() -> runK80JniSuiteAsync(false), 2000);
+        }
+        if (getIntent().getBooleanExtra("bench_k80_cli", false)) {
+            ui.postDelayed(() -> runK80SuiteAsync(false), 2000);
         }
         if (getIntent().getBooleanExtra("bench_k80_smoke", false)) {
-            ui.postDelayed(() -> runK80SuiteAsync(true), 2500);
+            ui.postDelayed(() -> runK80JniSuiteAsync(true), 2000);
         }
 
         // If self-contained assets/v40/ bundle is packaged, extract it asynchronously on first launch
@@ -567,6 +581,19 @@ public class MainActivity extends Activity {
             File p = new File(dir, "mmproj.gguf");
             File img = new File(imagePath());
             log("\n== environment ==\n");
+            int javaPid = android.os.Process.myPid();
+            if (EdgeVlmJni.LOADED) {
+                int nativePid = EdgeVlmJni.nativeGetPid();
+                log("jni_mode     IN-PROCESS (" + EdgeVlmJni.LOADED_LIB + ")\n");
+                log("process_pid  javaPid=" + javaPid + " == nativePid=" + nativePid
+                        + (javaPid == nativePid ? " (SAME MAIN PROCESS)\n" : " (DIFF)\n"));
+                String devs = EdgeVlmJni.nativeListDevices();
+                if (devs != null && !devs.isEmpty()) {
+                    log("jni_devices  " + devs.replace("\n", " | ") + "\n");
+                }
+            } else {
+                log("jni_mode     FAILED (" + EdgeVlmJni.LOAD_ERROR + ")\n");
+            }
             log("model.gguf   " + (m.exists() ? m.length() + " B" : "MISSING") + "\n");
             log("mmproj.gguf  " + (p.exists() ? p.length() + " B" : "MISSING") + "\n");
             log("image        " + (img.exists() ? img.length() + " B" : "MISSING") + "\n");
@@ -1061,6 +1088,10 @@ public class MainActivity extends Activity {
     private void stop() {
         Process p = current;
         if (p != null) p.destroy();
+        long h = activeJniHandle;
+        if (h != 0 && EdgeVlmJni.LOADED) {
+            EdgeVlmJni.nativeCancel(h);
+        }
         log("\n[stop requested]\n");
     }
 
@@ -1931,6 +1962,461 @@ public class MainActivity extends Activity {
                 setBanner("✅ 4组测试完成！请截图总榜 + 点「复制JSON」");
             } catch (Exception e) {
                 log("K80 suite failed: " + e + "\n");
+                setBanner("失败: " + e.getMessage());
+            } finally {
+                if (wl != null && wl.isHeld()) {
+                    try { wl.release(); } catch (Exception ignored) { }
+                }
+                benchRunning = false;
+            }
+        }).start();
+    }
+
+    // =========================================================================
+    // IN-PROCESS JNI EXECUTION (SAME MAIN PROCESS PID, ZERO SUBPROCESSES!)
+    // =========================================================================
+
+    private static double readVmRssMb(int pid) {
+        if (pid <= 0) return 0;
+        try (java.io.BufferedReader br = new java.io.BufferedReader(
+                new java.io.FileReader("/proc/" + pid + "/status"))) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                if (line.startsWith("VmRSS:")) {
+                    String[] parts = line.trim().split("\\s+");
+                    return Double.parseDouble(parts[1]) / 1024.0;
+                }
+            }
+        } catch (Exception ignored) { }
+        return 0;
+    }
+
+    private String[] buildJniArgs(String dir, boolean useGpu, boolean faOn, int nThreads, String cpuMask, int ub) {
+        List<String> a = new ArrayList<>();
+        a.add("-m"); a.add(dir + "/model.gguf");
+        a.add("--mmproj"); a.add(dir + "/mmproj.gguf");
+        a.add("-sys"); a.add(promptText());
+        a.add("--chat-template"); a.add(templateText());
+        a.add("--jinja");
+        a.add("-n"); a.add("128");
+        a.add("--temp"); a.add("0");
+        a.add("-t"); a.add(String.valueOf(nThreads));
+        a.add("-tb"); a.add(String.valueOf(nThreads));
+        if (cpuMask != null && !cpuMask.isEmpty()) {
+            a.add("-C"); a.add(cpuMask);
+            a.add("-Cb"); a.add(cpuMask);
+        }
+        if (useGpu && EdgeVlmJni.HAS_OPENCL) {
+            a.add("-ngl"); a.add("99");
+            a.add("--mmproj-offload");
+        } else {
+            a.add("-ngl"); a.add("0");
+            a.add("--no-mmproj-offload");
+        }
+        a.add("-b"); a.add("1024");
+        a.add("-ub"); a.add(String.valueOf(ub));
+        a.add("-c"); a.add("1024");
+        a.add("-fa"); a.add(faOn ? "on" : "off");
+        a.add("-lm"); a.add("none");
+        a.add("--no-warmup");
+        return a.toArray(new String[0]);
+    }
+
+    private void runOneJniAsync(final boolean useOpenCl, final String gpuLoadType) {
+        if (benchRunning) return;
+        if (!EdgeVlmJni.LOADED) {
+            log("JNI load failed: " + EdgeVlmJni.LOAD_ERROR + "\n");
+            return;
+        }
+        benchRunning = true;
+        new Thread(() -> {
+            long handle = 0;
+            try {
+                String dir = resolveActiveModelDir();
+                File mf = new File(dir, "model.gguf");
+                File mmf = new File(dir, "mmproj.gguf");
+                if (!mf.exists() || !mmf.exists()) {
+                    log("JNI run: missing model.gguf or mmproj.gguf in " + dir + "\n");
+                    setBanner("错误: 缺少 model.gguf / mmproj.gguf");
+                    return;
+                }
+                String img = imagePath();
+                if (!new File(img).exists()) {
+                    java.util.List<File> b = ensureBundledBenchImages();
+                    if (!b.isEmpty()) img = b.get(0).getAbsolutePath();
+                }
+                int javaPid = android.os.Process.myPid();
+                int nativePid = EdgeVlmJni.nativeGetPid();
+                int nBig = Math.max(2, bigCoreCount());
+                String bigMask = bigCpuMask();
+                boolean gpuMode = useOpenCl && EdgeVlmJni.HAS_OPENCL;
+                String tag = gpuMode ? ("JNI-CL:" + gpuLoadType) : "JNI-CPU";
+
+                setBanner("JNI同进程加载中 (" + tag + ", pid=" + javaPid + ")...");
+                log(String.format(Locale.US, "\n== %s (IN-PROCESS javaPid=%d == nativePid=%d) ==\n",
+                        tag, javaPid, nativePid));
+
+                EdgeVlmJni.nativeSetPaths(getFilesDir().getAbsolutePath(), getCacheDir().getAbsolutePath());
+                String[] jargs = buildJniArgs(dir, gpuMode, gpuMode, nBig, bigMask, 512);
+                long t0 = System.nanoTime();
+                handle = EdgeVlmJni.nativeInit(jargs, gpuMode, gpuMode ? gpuLoadType : "");
+                activeJniHandle = handle;
+                if (handle == 0) {
+                    log("JNI nativeInit FAILED: " + EdgeVlmJni.nativeLastError() + "\n");
+                    setBanner("JNI 初始化失败");
+                    return;
+                }
+                double loadS = (System.nanoTime() - t0) / 1e9;
+                log(String.format(Locale.US, "[%s] READY load=%.2fs info=%s\n",
+                        tag, loadS, EdgeVlmJni.nativeGetSessionInfo(handle)));
+
+                setBanner("JNI同进程推理中 (" + tag + ")...");
+                String resJson = EdgeVlmJni.nativeInferImage(handle, img, "描述图片内容。", 128);
+                double rssMb = readVmRssMb(javaPid);
+                double hwmMb = readVmHwmMb(javaPid);
+                org.json.JSONObject jo = new org.json.JSONObject(resJson);
+                if (jo.optBoolean("ok", false)) {
+                    log(String.format(Locale.US,
+                            "[%s] pid=%d wall=%.2fs vit=%dms gen_toks=%d VmRSS=%.0fMB VmHWM=%.0fMB\n回答: %s\n",
+                            tag, jo.optInt("pid"), jo.optDouble("wall_s"), jo.optLong("vit_ms"),
+                            jo.optInt("gen_toks"), rssMb, hwmMb, normalizeAnswer(jo.optString("text", ""))));
+                    setBanner(String.format(Locale.US, "✅ %s 完成 %.2fs (同进程 pid=%d)", tag, jo.optDouble("wall_s"), javaPid));
+                } else {
+                    log("[" + tag + "] FAILED: " + resJson + "\n");
+                    setBanner("JNI 推理失败");
+                }
+            } catch (Exception e) {
+                log("JNI run exception: " + e + "\n");
+                setBanner("失败: " + e.getMessage());
+            } finally {
+                if (handle != 0) {
+                    EdgeVlmJni.nativeRelease(handle);
+                    activeJniHandle = 0;
+                }
+                benchRunning = false;
+            }
+        }).start();
+    }
+
+    private String resolveActiveModelDir() {
+        String dir = modelDir();
+        if (new File(dir, "model.gguf").exists()) return dir;
+        File bundled = new File(getFilesDir(), "v40");
+        if (new File(bundled, "model.gguf").exists()) {
+            final String fd = bundled.getAbsolutePath();
+            ui.post(() -> modelDirEdit.setText(fd));
+            return fd;
+        }
+        File ext = getExternalFilesDir(null);
+        if (ext != null && new File(ext, "model.gguf").exists()) {
+            final String fd = ext.getAbsolutePath();
+            ui.post(() -> modelDirEdit.setText(fd));
+            return fd;
+        }
+        return dir;
+    }
+
+    private GroupStats runJniOneGroup(String label, int stepIdx, int totalSteps,
+                                      String dir, boolean useGpu, String gpuLoadType, boolean faOn,
+                                      int nThreads, String cpuMask, java.util.List<String> seq) {
+        GroupStats st = new GroupStats();
+        st.label = label;
+        st.expected = seq.size();
+        st.exe = EdgeVlmJni.LOADED_LIB;
+        st.tempStartC = readBatteryTempC();
+        int mainPid = android.os.Process.myPid();
+        setBanner(String.format(Locale.US, "[%d/%d] %s JNI加载中 (pid=%d, %.1f°C)",
+                stepIdx, totalSteps, label, mainPid, st.tempStartC));
+        long handle = 0;
+        try {
+            boolean gpuMode = useGpu && EdgeVlmJni.HAS_OPENCL;
+            log(String.format(Locale.US, "\n=== [%d/%d %s] IN-PROCESS JNI pid=%d, %d imgs, t=%d%s temp=%.1f°C ===\n",
+                    stepIdx, totalSteps, label, mainPid, seq.size(), nThreads,
+                    gpuMode ? (" OpenCL remap=" + gpuLoadType) : " CPU-KleidiAI", st.tempStartC));
+
+            EdgeVlmJni.nativeSetPaths(getFilesDir().getAbsolutePath(), getCacheDir().getAbsolutePath());
+            String[] jargs = buildJniArgs(dir, gpuMode, faOn, nThreads, cpuMask, 512);
+
+            final AtomicBoolean running = new AtomicBoolean(true);
+            final double[] peakRss = new double[]{0};
+            final double[] pwrAcc = new double[]{0, 0};
+            Thread poller = new Thread(() -> {
+                int tick = 0;
+                while (running.get()) {
+                    double rss = readVmRssMb(mainPid);
+                    if (rss > peakRss[0]) peakRss[0] = rss;
+                    if ((tick++ % 10) == 0) {
+                        double pw = readBatteryPowerW();
+                        if (pw > 0) { pwrAcc[0] += pw; pwrAcc[1] += 1; }
+                    }
+                    try { Thread.sleep(50); } catch (InterruptedException ignored) { }
+                }
+            });
+            poller.setDaemon(true);
+            poller.start();
+
+            long t0 = System.nanoTime();
+            handle = EdgeVlmJni.nativeInit(jargs, gpuMode, gpuMode ? gpuLoadType : "");
+            activeJniHandle = handle;
+            if (handle == 0) {
+                running.set(false);
+                String err = EdgeVlmJni.nativeLastError();
+                log("[" + label + "] JNI nativeInit FAILED: " + err + "\n");
+                st.ok = false; st.rc = -1; st.err = err;
+                st.tempEndC = readBatteryTempC();
+                st.json = String.format(Locale.US, "{\"group\":\"%s\",\"ok\":false,\"mode\":\"jni\",\"pid\":%d,\"err\":%s}",
+                        label, mainPid, jsonStr(err));
+                return st;
+            }
+            double loadS = (System.nanoTime() - t0) / 1e9;
+            org.json.JSONObject sinfo = new org.json.JSONObject(EdgeVlmJni.nativeGetSessionInfo(handle));
+            String backendTag = sinfo.optString("backend", gpuMode ? ("JNI-CL:" + gpuLoadType) : "JNI-CPU");
+            log(String.format(Locale.US, "[%s] READY load=%.2fs backend=%s pid=%d state=%dB\n",
+                    label, loadS, backendTag, sinfo.optInt("pid"), sinfo.optLong("state_bytes")));
+
+            double[] walls = new double[seq.size()];
+            int[] toks = new int[seq.size()];
+            String[] answers = new String[seq.size()];
+            int completed = 0;
+            for (int i = 0; i < seq.size(); i++) {
+                setBanner(String.format(Locale.US, "[%d/%d] %s 图 %d/%d (pid=%d, %.1f°C)",
+                        stepIdx, totalSteps, label, i + 1, seq.size(), mainPid, readBatteryTempC()));
+                String rj = EdgeVlmJni.nativeInferImage(handle, seq.get(i), "描述图片内容。", 128);
+                org.json.JSONObject jo = new org.json.JSONObject(rj);
+                if (!jo.optBoolean("ok", false)) {
+                    log("[" + label + "] img " + i + " FAILED: " + rj + "\n");
+                    break;
+                }
+                walls[i] = jo.optDouble("wall_s", 0);
+                toks[i] = jo.optInt("new_toks", jo.optInt("gen_toks", 0));
+                answers[i] = normalizeAnswer(jo.optString("text", ""));
+                completed++;
+                log(String.format(Locale.US, "  [%s][%d] wall=%.2fs vit=%dms tok=%d pid=%d\n",
+                        label, i, walls[i], jo.optLong("vit_ms"), toks[i], jo.optInt("pid")));
+            }
+
+            running.set(false);
+            poller.join(200);
+            st.tempEndC = readBatteryTempC();
+            st.completed = completed;
+            if (completed != seq.size()) {
+                st.ok = false; st.rc = -2; st.peakMb = peakRss[0];
+                st.json = String.format(Locale.US,
+                        "{\"group\":\"%s\",\"ok\":false,\"mode\":\"jni\",\"pid\":%d,\"completed\":%d,\"expected\":%d}",
+                        label, mainPid, completed, seq.size());
+                return st;
+            }
+            double sum = 0, sum5 = 0;
+            int m5 = Math.min(5, seq.size());
+            for (int i = 0; i < seq.size(); i++) {
+                sum += walls[i];
+                if (i < m5) sum5 += walls[i];
+            }
+            String a0 = answers[0] == null ? "" : answers[0];
+            String aLast = answers[answers.length - 1] == null ? "" : answers[answers.length - 1];
+            boolean same = answers.length > 1 && !a0.isEmpty() && a0.equals(aLast);
+
+            st.ok = true;
+            st.gpuOffload = backendTag;
+            st.loadS = loadS;
+            st.cold1S = loadS + walls[0];
+            st.meanS = sum / seq.size();
+            st.matched5S = sum5 / m5;
+            st.amortS = (loadS + sum) / seq.size();
+            st.peakMb = peakRss[0];
+            st.avgPowerW = pwrAcc[1] > 0 ? (pwrAcc[0] / pwrAcc[1]) : -1.0;
+            st.energyMwhPerImg = st.avgPowerW > 0 ? (st.avgPowerW * st.meanS / 3.6) : -1.0;
+            st.aEqA = same;
+            st.ans0 = a0;
+            st.walls = walls;
+            st.toks = toks;
+            log(String.format(Locale.US,
+                    "[%s] DONE [%s] pid=%d load=%.2fs mean%d=%.2fs match%d=%.2fs amort=%.2fs peakRSS=%.0fMB pwr=%.2fW (%.2fmWh/img) A==A:%s\n",
+                    label, backendTag, mainPid, loadS, seq.size(), st.meanS, m5, st.matched5S, st.amortS,
+                    st.peakMb, st.avgPowerW, st.energyMwhPerImg, same));
+
+            StringBuilder sb = new StringBuilder();
+            sb.append(String.format(Locale.US,
+                    "{\"group\":\"%s\",\"mode\":\"jni_in_process\",\"pid\":%d,\"ok\":true,\"lib\":%s,\"gpu_offload\":%s,\"completed\":%d,\"load_s\":%.2f,\"cold1_s\":%.2f,\"mean10_s\":%.3f,\"match5_s\":%.3f,\"amort_s\":%.3f,\"peak_rss_mb\":%.0f,\"avg_power_w\":%.2f,\"energy_mwh_per_img\":%.2f,\"temp_start_c\":%.1f,\"temp_end_c\":%.1f,\"a_eq_a\":%s,\"ans0\":%s,\"walls\":[",
+                    label, mainPid, jsonStr(st.exe), jsonStr(backendTag), completed, loadS, st.cold1S, st.meanS,
+                    st.matched5S, st.amortS, st.peakMb, st.avgPowerW, st.energyMwhPerImg, st.tempStartC, st.tempEndC,
+                    same, jsonStr(a0)));
+            for (int i = 0; i < walls.length; i++) {
+                if (i > 0) sb.append(",");
+                sb.append(String.format(Locale.US, "%.2f", walls[i]));
+            }
+            sb.append("],\"toks\":[");
+            for (int i = 0; i < toks.length; i++) {
+                if (i > 0) sb.append(",");
+                sb.append(toks[i]);
+            }
+            sb.append("]}");
+            st.json = sb.toString();
+            return st;
+        } catch (Exception e) {
+            log("[" + label + "] JNI EXC: " + e + "\n");
+            st.ok = false; st.err = e.toString();
+            st.json = String.format(Locale.US, "{\"group\":\"%s\",\"mode\":\"jni_in_process\",\"ok\":false,\"err\":%s}",
+                    label, jsonStr(e.toString()));
+            return st;
+        } finally {
+            if (handle != 0) {
+                EdgeVlmJni.nativeRelease(handle);
+                activeJniHandle = 0;
+            }
+        }
+    }
+
+    /** Full single-main-process JNI benchmark suite (ZERO subprocesses, javaPid == nativePid!). */
+    private void runK80JniSuiteAsync(final boolean smokeMode) {
+        if (benchRunning) return;
+        if (!EdgeVlmJni.LOADED) {
+            log("JNI library failed to load: " + EdgeVlmJni.LOAD_ERROR + "\n");
+            setBanner("错误: JNI 库加载失败");
+            return;
+        }
+        benchRunning = true;
+        new Thread(() -> {
+            android.os.PowerManager.WakeLock wl = null;
+            try {
+                try {
+                    android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+                    if (pm != null) {
+                        wl = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "EdgeVLM:JniBench");
+                        wl.acquire(15 * 60 * 1000L);
+                    }
+                } catch (Exception ignored) { }
+
+                while (bundleExtracting) {
+                    setBanner("正在解压内置 v6.0 模型，请稍候...");
+                    Thread.sleep(500);
+                }
+                String dir = resolveActiveModelDir();
+                File mf = new File(dir, "model.gguf");
+                File mmf = new File(dir, "mmproj.gguf");
+                if (!mf.exists() || !mmf.exists()) {
+                    log("JNI suite: missing model.gguf or mmproj.gguf in " + dir + "\n");
+                    setBanner("错误: 缺少 model.gguf / mmproj.gguf");
+                    return;
+                }
+
+                // Collect images from modelDir or auto-extract bundled 10 benchmark PNGs
+                File[] gs = new File(dir).listFiles((d, nm) -> nm.matches("image\\d*\\.png"));
+                java.util.List<File> sorted = new ArrayList<>();
+                if (gs != null) {
+                    java.util.Arrays.sort(gs, (x, y) -> {
+                        int nx = x.getName().equals("image.png") ? 1 : Integer.parseInt(x.getName().replaceAll("\\D", ""));
+                        int ny = y.getName().equals("image.png") ? 1 : Integer.parseInt(y.getName().replaceAll("\\D", ""));
+                        return Integer.compare(nx, ny);
+                    });
+                    for (File g : gs) if (g.isFile()) sorted.add(g);
+                }
+                java.util.List<String> imgs = new ArrayList<>();
+                for (File g : sorted) imgs.add(g.getAbsolutePath());
+                int minImgs = smokeMode ? 2 : 5;
+                if (imgs.size() < minImgs) {
+                    java.util.List<File> bundledImgs = ensureBundledBenchImages();
+                    if (bundledImgs.size() >= minImgs) {
+                        imgs.clear();
+                        for (File g : bundledImgs) imgs.add(g.getAbsolutePath());
+                        log("JNI suite: using " + imgs.size() + " bundled benchmark images\n");
+                    }
+                }
+                if (imgs.size() < minImgs) {
+                    log("JNI suite: need >=" + minImgs + " image*.png\n");
+                    setBanner("错误: 缺少测试图片");
+                    return;
+                }
+                java.util.List<String> seq = smokeMode
+                        ? new ArrayList<>(java.util.Arrays.asList(imgs.get(0), imgs.get(1), imgs.get(0)))
+                        : new ArrayList<>(imgs.subList(0, Math.min(9, imgs.size())));
+                if (!smokeMode) seq.add(imgs.get(0));
+
+                int javaPid = android.os.Process.myPid();
+                int nativePid = EdgeVlmJni.nativeGetPid();
+                int nBig = Math.max(2, bigCoreCount());
+                String bigMask = bigCpuMask();
+                int coolSec = smokeMode ? 2 : 5;
+                double tStart = readBatteryTempC();
+                String modelSha = sha256OfFile(mf);
+                String mmprojSha = sha256OfFile(mmf);
+                String jniDevs = EdgeVlmJni.nativeListDevices();
+
+                log("\n============ K80 IN-PROCESS JNI BENCHMARK SUITE ============\n");
+                log("process_pid: javaPid=" + javaPid + " == nativePid=" + nativePid + " (SINGLE MAIN PROCESS, ZERO SUBPROCESSES)\n");
+                log("jni_lib=" + EdgeVlmJni.LOADED_LIB + "\n");
+                log("jni_devices=" + jniDevs.replace("\n", " | ") + "\n");
+                log(String.format(Locale.US, "model=%d B (%s) mmproj=%d B (%s) total=%.2f MB\n",
+                        mf.length(), modelSha.substring(0, Math.min(12, modelSha.length())),
+                        mmf.length(), mmprojSha.substring(0, Math.min(12, mmprojSha.length())),
+                        (mf.length() + mmf.length()) / 1e6));
+
+                // 3 in-process JNI groups inside the SAME main app PID:
+                // J1: CPU 6 big cores KleidiAI+i8mm (-ngl 0 -fa off)
+                GroupStats j1 = runJniOneGroup("J1_jni_cpu6", 1, 3, dir, false, "", false, nBig, bigMask, seq);
+                // J2: Adreno 750 OpenCL Full GPU + Load-Time F16 Remap (-ngl 99 --mmproj-offload -fa on)
+                coolDown(coolSec, "J2_jni_cl_f16");
+                GroupStats j2 = runJniOneGroup("J2_jni_cl_f16", 2, 3, dir, true, "F16", true, nBig, bigMask, seq);
+                // J3: Adreno 750 OpenCL Full GPU + Load-Time Q8_0 LLM + F16 ViT Remap (CHAMPION)
+                coolDown(coolSec, "J3_jni_cl_q8");
+                GroupStats j3 = runJniOneGroup("J3_jni_cl_q8", 3, 3, dir, true, "Q8_0", true, nBig, bigMask, seq);
+
+                GroupStats[] all = new GroupStats[]{j1, j2, j3};
+                String report = "{\n"
+                        + "  \"mode\": \"jni_in_process_main_pid\",\n"
+                        + "  \"java_pid\": " + javaPid + ",\n"
+                        + "  \"native_pid\": " + nativePid + ",\n"
+                        + "  \"same_process\": " + (javaPid == nativePid) + ",\n"
+                        + "  \"jni_lib\": " + jsonStr(EdgeVlmJni.LOADED_LIB) + ",\n"
+                        + "  \"jni_devices\": " + jsonStr(jniDevs) + ",\n"
+                        + "  \"device\": " + jsonStr(Build.MANUFACTURER + " " + Build.MODEL) + ",\n"
+                        + "  \"android\": " + jsonStr(Build.VERSION.RELEASE) + ",\n"
+                        + "  \"sdk\": " + Build.VERSION.SDK_INT + ",\n"
+                        + "  \"model_bytes\": " + mf.length() + ",\n"
+                        + "  \"model_sha256\": " + jsonStr(modelSha) + ",\n"
+                        + "  \"mmproj_bytes\": " + mmf.length() + ",\n"
+                        + "  \"mmproj_sha256\": " + jsonStr(mmprojSha) + ",\n"
+                        + "  \"results\": [\n"
+                        + "    " + j1.json + ",\n"
+                        + "    " + j2.json + ",\n"
+                        + "    " + j3.json + "\n"
+                        + "  ]\n}\n";
+
+                lastK80ReportJson = report;
+                final int chunk = 2000;
+                int totalParts = (report.length() + chunk - 1) / chunk;
+                for (int off = 0, part = 1; off < report.length(); off += chunk, part++) {
+                    android.util.Log.i("K80BENCH", "[PART " + part + "/" + totalParts + "]\n"
+                            + report.substring(off, Math.min(report.length(), off + chunk)));
+                }
+                saveReportFiles(report);
+
+                StringBuilder board = new StringBuilder();
+                board.append("\n========= JNI IN-PROCESS SCOREBOARD =========\n");
+                board.append("PID: ").append(javaPid).append(" == ").append(nativePid)
+                        .append(" (SAME MAIN PROCESS)\n");
+                board.append(Build.MANUFACTURER).append(" ").append(Build.MODEL)
+                        .append(String.format(Locale.US, " | %.1f->%.1fC\n", tStart, readBatteryTempC()));
+                board.append("GRP          DEV        LOAD HOT5  AMOR  RSS   A=A\n");
+                for (GroupStats st : all) {
+                    if (!st.ok) {
+                        board.append(String.format(Locale.US, "%-12s FAIL\n", st.label));
+                    } else {
+                        board.append(String.format(Locale.US, "%-12s %-10s %4.1f %5.2f %5.2f %4.0fM %s\n",
+                                st.label, st.gpuOffload, st.loadS, st.matched5S, st.amortS,
+                                st.peakMb, st.aEqA ? "Y" : "N"));
+                    }
+                }
+                if (j3.ok && j3.ans0 != null) {
+                    String snip = j3.ans0.length() > 32 ? j3.ans0.substring(0, 32) + "..." : j3.ans0;
+                    board.append("J3: ").append(snip).append("\n");
+                }
+                board.append("JSON已存Download | 点顶部「复制JSON」\n");
+                board.append("=============================================\n");
+                log(board.toString());
+                setBanner("✅ JNI同进程基准完成！(pid=" + javaPid + ")");
+            } catch (Exception e) {
+                log("JNI suite failed: " + e + "\n");
                 setBanner("失败: " + e.getMessage());
             } finally {
                 if (wl != null && wl.isHeld()) {
