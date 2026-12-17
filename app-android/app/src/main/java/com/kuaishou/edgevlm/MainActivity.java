@@ -897,6 +897,10 @@ public class MainActivity extends Activity {
             pb.environment().put("HOME", getFilesDir().getAbsolutePath());
             pb.environment().put("TMPDIR", getCacheDir().getAbsolutePath());
             // System /vendor/lib64/libOpenCL.so loaded via uses-native-library; avoid recursive OCL_ICD_VENDORS
+            if (!args.isEmpty() && args.get(0).endsWith("libmtmdcli_opencl.so")) {
+                pb.environment().put("MTMD_MMPROJ_F16", "1");
+                pb.environment().put("LLAMA_GPU_LOAD_TYPE", "Q8_0");
+            }
 
             long t0 = System.nanoTime();
             p = pb.start();
@@ -1113,7 +1117,10 @@ public class MainActivity extends Activity {
     private void extractBundledV40Async() {
         try {
             String[] items = getAssets().list("v40");
-            if (items == null || items.length == 0) return;
+            if (items == null || items.length == 0) {
+                setBanner("就绪（已内置 10 张基准图）| 确认模型目录后点「▶ K80完整4组基准」");
+                return;
+            }
             final File dstDir = new File(getFilesDir(), "v40");
             if (!dstDir.exists()) dstDir.mkdirs();
             // Point modelDirEdit to bundled dir if external dir has no model.gguf
@@ -1143,18 +1150,50 @@ public class MainActivity extends Activity {
                         }
                     }
                     double dt = (System.nanoTime() - t0) / 1e9;
-                    log(String.format(Locale.US, "[v40 bundle] ready in %s (copied %d/%d files in %.2fs)\n",
+                    log(String.format(Locale.US, "[v6.0 bundle] ready in %s (copied %d/%d files in %.2fs)\n",
                             dstDir.getAbsolutePath(), copied, items.length, dt));
-                    setBanner("就绪 (310.50MB已就位) | 点「▶ K80完整6组基准」开始实测");
+                    setBanner("就绪 (299.97MB 已就位) | 点「▶ K80完整4组基准」开始实测");
                     printEnv();
                 } catch (Exception e) {
-                    log("[v40 bundle] extract failed: " + e + "\n");
+                    log("[v6.0 bundle] extract failed: " + e + "\n");
                     setBanner("解压失败: " + e.getMessage());
                 } finally {
                     bundleExtracting = false;
                 }
             }).start();
         } catch (Exception ignored) { }
+    }
+
+    /** Extract bundled 10 official 640px benchmark images from assets/bench_imgs/ on demand. */
+    private java.util.List<File> ensureBundledBenchImages() {
+        java.util.List<File> out = new ArrayList<>();
+        try {
+            String[] items = getAssets().list("bench_imgs");
+            if (items == null || items.length == 0) return out;
+            File dstDir = new File(getFilesDir(), "bench_imgs");
+            if (!dstDir.exists()) dstDir.mkdirs();
+            byte[] bufCopy = new byte[65536];
+            for (String name : items) {
+                if (!name.matches("image\\d*\\.png")) continue;
+                File dst = new File(dstDir, name);
+                if (!dst.exists() || dst.length() == 0) {
+                    try (InputStream in = getAssets().open("bench_imgs/" + name);
+                         OutputStream os = new FileOutputStream(dst)) {
+                        int n;
+                        while ((n = in.read(bufCopy)) > 0) os.write(bufCopy, 0, n);
+                    }
+                }
+                if (dst.isFile() && dst.length() > 0) out.add(dst);
+            }
+            java.util.Collections.sort(out, (x, y) -> {
+                int nx = x.getName().equals("image.png") ? 1 : Integer.parseInt(x.getName().replaceAll("\\D", ""));
+                int ny = y.getName().equals("image.png") ? 1 : Integer.parseInt(y.getName().replaceAll("\\D", ""));
+                return Integer.compare(nx, ny);
+            });
+        } catch (Exception e) {
+            log("[bench_imgs] extract failed: " + e + "\n");
+        }
+        return out;
     }
 
     private void copyLastReport() {
@@ -1262,7 +1301,7 @@ public class MainActivity extends Activity {
     }
 
     /** Parse llama.cpp stderr to verify real GPU offload vs silent CPU fallback. */
-    private static String parseGpuOffload(File errFile, boolean wantGpu) {
+    private static String parseGpuOffload(File errFile, boolean wantGpu, String gpuLoadType) {
         if (!wantGpu) return "CPU";
         String txt = readFile(errFile);
         if (txt == null || txt.isEmpty()) return "CPU-FB";
@@ -1272,11 +1311,15 @@ public class MainActivity extends Activity {
                 .matcher(txt);
         while (m.find()) off = m.group(1);
         boolean hasVk = txt.contains("ggml_vulkan:") && (txt.contains("Adreno") || txt.contains("Vulkan0"));
-        boolean hasCl = txt.contains("ggml_opencl:") && (txt.contains("QUALCOMM") || txt.contains("Adreno") || txt.contains("GPUOpenCL"));
+        boolean hasCl = (txt.contains("ggml_opencl:") && (txt.contains("QUALCOMM") || txt.contains("Adreno") || txt.contains("GPUOpenCL")))
+                || txt.contains("backend=OpenCL");
         boolean hasClVit = txt.contains("mtmd_backends: using OpenCL backend")
                 || (hasCl && txt.contains("mtmd batch encoding done"));
         if (!off.isEmpty() && !off.startsWith("0/")) {
             return (hasVk ? "VK:" : hasCl ? "CL:" : "GPU:") + off;
+        }
+        if (hasCl && gpuLoadType != null && !gpuLoadType.isEmpty()) {
+            return "CL:" + gpuLoadType;
         }
         if (hasCl && txt.contains("OpenCL model buffer size")) {
             return "CL:HYB";
@@ -1569,7 +1612,7 @@ public class MainActivity extends Activity {
             double sum5 = 0;
             for (int i = 0; i < m5; i++) sum5 += walls[i];
             st.ok = true;
-            st.gpuOffload = parseGpuOffload(errFile, gpu || vk);
+            st.gpuOffload = parseGpuOffload(errFile, gpu || vk, gpuLoadType);
             st.loadS = loadS;
             st.cold1S = loadS + walls[0];
             st.meanS = sum / seq.size();
@@ -1663,8 +1706,22 @@ public class MainActivity extends Activity {
                 for (File g : sorted) imgs.add(g.getAbsolutePath());
                 int minImgs = smokeMode ? 2 : 5;
                 if (imgs.size() < minImgs) {
+                    // Fallback automatically to the 10 bundled benchmark PNGs inside assets/bench_imgs/
+                    java.util.List<File> bundledImgs = ensureBundledBenchImages();
+                    if (bundledImgs.size() >= minImgs) {
+                        imgs.clear();
+                        for (File g : bundledImgs) imgs.add(g.getAbsolutePath());
+                        log("K80 suite: using " + imgs.size() + " bundled benchmark images from assets/bench_imgs/\n");
+                    }
+                }
+                if (imgs.size() < minImgs) {
                     log("K80 suite: need >=" + minImgs + " image*.png in " + dir + "\n");
                     setBanner("错误: 缺少测试图片");
+                    return;
+                }
+                if (!mf.exists() || !mmf.exists()) {
+                    log("K80 suite: missing model.gguf or mmproj.gguf in " + dir + "\n");
+                    setBanner("错误: 缺少 model.gguf / mmproj.gguf");
                     return;
                 }
                 // Full: 9 unique + repeat first = 10 images (A -> B .. -> A). Smoke: A -> B -> A (3 imgs).
@@ -1683,7 +1740,7 @@ public class MainActivity extends Activity {
                 int coolSec = smokeMode ? 2 : 6;
                 double tSuiteStart = readBatteryTempC();
 
-                log("\n================ K80 COMPLETE 5-GROUP SUITE" + (smokeMode ? " (SMOKE)" : "") + " ================\n");
+                log("\n================ K80 COMPLETE 4-GROUP SUITE" + (smokeMode ? " (SMOKE)" : "") + " ================\n");
                 log("device=" + Build.MANUFACTURER + " " + Build.MODEL + " (" + Build.DEVICE + "/" + Build.HARDWARE
                         + ") Android " + Build.VERSION.RELEASE + " SDK=" + Build.VERSION.SDK_INT + "\n");
                 log("cpu_max_mhz=" + cpuFreqs + " bigCores=" + nBig + " i8mm=" + hasI8mm()
@@ -1803,10 +1860,15 @@ public class MainActivity extends Activity {
 
                 String savedPaths = saveReportFiles(report);
 
-                // Find best passing group for summary line
+                // Find best passing group (prefer lower amort/memory when hot5 speed is within 0.05s)
                 GroupStats best = null;
                 for (GroupStats st : all) {
-                    if (st.ok && (best == null || st.matched5S < best.matched5S)) best = st;
+                    if (!st.ok) continue;
+                    if (best == null
+                            || st.matched5S < best.matched5S - 0.05
+                            || (Math.abs(st.matched5S - best.matched5S) <= 0.05 && st.peakMb < best.peakMb)) {
+                        best = st;
+                    }
                 }
 
                 // Compact 1-SCREEN SCOREBOARD (<=52 cols, zero wrap on 1080px K80 screen!)
@@ -1866,7 +1928,7 @@ public class MainActivity extends Activity {
                 board.append("JSON已存Download | 点顶部「复制JSON」\n");
                 board.append("=================================================\n");
                 log(board.toString());
-                setBanner("✅ 5组测试完成！请截图总榜 + 点「复制JSON」");
+                setBanner("✅ 4组测试完成！请截图总榜 + 点「复制JSON」");
             } catch (Exception e) {
                 log("K80 suite failed: " + e + "\n");
                 setBanner("失败: " + e.getMessage());

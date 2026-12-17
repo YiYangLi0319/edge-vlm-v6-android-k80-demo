@@ -1,7 +1,8 @@
 .gradle/
 build/
 local.properties
-*.so
 *.apk
 *.gguf
 .DS_Store
+native/llama.cpp/
+native/build-*/

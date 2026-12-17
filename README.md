@@ -10,18 +10,25 @@
 repo_android_demo/
 ├── README.md                                  # 本说明文档
 ├── patches/
-│   └── llama_cpp_k80_opencl_resident.patch    # 底层 llama.cpp 优化补丁（常驻服务 + Adreno 750 OpenCL 修复）
+│   └── llama_cpp_k80_opencl_resident.patch    # 底层 llama.cpp 完整补丁（基于 commit 212c547f）
+├── native/
+│   ├── llama_cpp_modified/                    # 9 个修改后的 llama.cpp C++ 源码文件（便于直接审阅）
+│   ├── opencl-headers/                        # Khronos OpenCL 头文件（用于 NDK 从零重编）
+│   └── libOpenCL_stub.so                      # 仅链接期使用的 OpenCL stub（严禁放入 jniLibs）
 ├── scripts/
-│   ├── build_android.sh                       # ARM64 Android NDK 交叉编译脚本（CPU KleidiAI/i8mm + OpenCL + Vulkan）
+│   ├── build_android.sh                       # 一键构建脚本（--skip-native 快编 APK / --rebuild-native 全量重编 C++）
 │   └── run_k80_adb_bench.sh                   # Redmi K80 一键 ADB 自动化测试与 JSON/截图回传脚本
-├── app-android/                               # 完整 Android Studio / Gradle 工程源码
+├── app-android/                               # 完整 Android Studio / Gradle 工程（开箱即编译运行）
 │   ├── app/src/main/java/com/kuaishou/edgevlm/MainActivity.java
-│   ├── app/build.gradle
-│   └── ...
+│   ├── app/src/main/AndroidManifest.xml       # 已声明 uses-native-library libOpenCL.so
+│   ├── app/src/main/jniLibs/arm64-v8a/        # 全套 13 个预编译 arm64-v8a .so（before/after/k80/opencl/vulkan）
+│   ├── app/src/main/assets/bench_imgs/        # 内置 10 张 640px 基准测试图（无需额外推图即可跑完整基准）
+│   └── app/build.gradle
 └── results/
     ├── bench_phone_20261125_clean.json        # Xiaomi Mi 11 (Snapdragon 780G) 对照基线实测 JSON
     └── k80_20261130/
-        └── k80_run1_report.json               # Redmi K80 (SM8650, Android 16) 真机实测 JSON 原始记录
+        ├── k80_v6_final_report.json           # Redmi K80 v6.0 (299.97MB) 最终 4 组 10 图实测 JSON
+        └── k80_v6_scoreboard.png              # Redmi K80 真机一屏看板截图
 ```
 
 ---
@@ -50,26 +57,36 @@ repo_android_demo/
 - CMake ≥ 3.22, Ninja, JDK 17, Android SDK (API 34+)
 - `llama.cpp` 基线提交（与官方端侧运行时一致）
 
-### 3.2 应用补丁并交叉编译原生二进制
+### 3.2 快速编译 APK（推荐，仓库已预置全部 13 个 `arm64-v8a/*.so` 与 10 张基准测试图）
+
+用 Android Studio 直接打开 `app-android/` 点 Run，或在命令行执行：
 
 ```bash
-# 1. 在 llama.cpp 源码目录应用本仓库补丁
-git apply /path/to/repo_android_demo/patches/llama_cpp_k80_opencl_resident.patch
-
-# 2. 编译 arm64-v8a 三套原生库（官方对照基线 / K80 KleidiAI CPU / Adreno OpenCL）
-export ANDROID_NDK=/path/to/android-ndk
-bash scripts/build_android.sh
+bash scripts/build_android.sh --skip-native
+# 或直接：cd app-android && ./gradlew assembleDebug
+# APK 输出：app-android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-### 3.3 构建 APK 并打包模型（或通过 ADB 推送）
+安装 APK 后，只需将提交包中的 `model.gguf` 与 `mmproj.gguf` 推至应用外部存储目录：
+```bash
+adb install -r -g app-android/app/build/outputs/apk/debug/app-debug.apk
+adb shell mkdir -p /sdcard/Android/data/com.kuaishou.edgevlm/files
+adb push /path/to/model.gguf /sdcard/Android/data/com.kuaishou.edgevlm/files/model.gguf
+adb push /path/to/mmproj.gguf /sdcard/Android/data/com.kuaishou.edgevlm/files/mmproj.gguf
+```
+打开 App 确认 `cli(after)` / `cli(before)` / `cli(gpu)` / `cli(vulkan)` 均显示字节数（无 `MISSING`），直接点击 **`▶ K80完整4组基准`** 即可自动使用内置的 10 张测试图运行全部 4 组完整评测（也可自行向同一目录放 `image.png..image10.png` 覆盖）。
+
+### 3.3 从零重编全部 C++ 原生库（完整源码可复现）
+
+仓库已包含 `patches/llama_cpp_k80_opencl_resident.patch`、9 个修改后的 C++ 源码文件（`native/llama_cpp_modified/`）以及 OpenCL 头文件/链接 stub，如需从上游 `llama.cpp`（commit `212c547fe908b288f6659d48741e6ffac1ff409c`）完整重编全部 `.so`：
 
 ```bash
-cd app-android
-./gradlew assembleDebug
-# APK 输出：app/build/outputs/apk/debug/app-debug.apk
+export ANDROID_HOME=/path/to/android-sdk
+export ANDROID_NDK=/path/to/android-ndk   # 建议 NDK r26+ (已测 28.2)
+bash scripts/build_android.sh --rebuild-native
 ```
 
-> **体积说明**：本源码仓库不含 `.gguf` 权重与 `.so` 编译产物；提交的 `model.gguf`、`mmproj.gguf` 与测试图片可内置于 APK `assets/v40/` 或通过 `adb push` 放至 `/sdcard/Android/data/com.kuaishou.edgevlm/files/v40/`。
+> **说明**：`app-android/app/src/main/jniLibs/arm64-v8a/` 中故意**不放 `libOpenCL.so`**，以便 Android 15/16 设备通过 `AndroidManifest.xml` 中的 `<uses-native-library android:name="libOpenCL.so"/>` 直接加载系统 `/vendor/lib64/libOpenCL.so`（Adreno 750 原生驱动）。
 
 ### 3.4 在 Redmi K80 真机上一键运行 4 组完整 10 图基准测试
 
