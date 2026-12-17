@@ -1,0 +1,85 @@
+--------- beginning of main
+12-17 13:29:17.273 23640 23640 I EdgeVLMDemo: device=Xiaomi 24117RK2CC / 15 / arm64-v8a
+12-17 13:29:17.273 23640 23640 I EdgeVLMDemo: nativeLibDir=/data/app/~~YmOm-4VCR3hTJHxc-SRF2A==/com.kuaishou.edgevlm-Mrl8uWHU3sL8455TwCq7zQ==/lib/arm64
+12-17 13:29:17.273 23640 23640 I EdgeVLMDemo: filesDir=/data/user/0/com.kuaishou.edgevlm/files
+12-17 13:29:17.506 23640 14668 I EdgeVLMDemo: [v6.0 bundle] ready in /data/user/0/com.kuaishou.edgevlm/files/v40 (copied 12/12 files in 0.23s)
+12-17 13:29:17.593 23640 23640 I EdgeVLMDemo: == environment ==
+12-17 13:29:17.593 23640 23640 I EdgeVLMDemo: jni_mode     IN-PROCESS (libedgevlm_jni.so (OpenCL+KleidiAI))
+12-17 13:29:17.593 23640 23640 I EdgeVLMDemo: process_pid  javaPid=23640 == nativePid=23640 (SAME MAIN PROCESS)
+12-17 13:29:17.686 23640 23640 I EdgeVLMDemo: jni_devices  GPUOpenCL: QUALCOMM Adreno(TM) 750 (5551 MiB, 4527 MiB free) | CPU: CPU (11103 MiB, 11103 MiB free)
+12-17 13:29:17.686 23640 23640 I EdgeVLMDemo: model.gguf   241747456 B
+12-17 13:29:17.687 23640 23640 I EdgeVLMDemo: mmproj.gguf  58218688 B
+12-17 13:29:17.687 23640 23640 I EdgeVLMDemo: image        245235 B
+12-17 13:29:17.687 23640 23640 I EdgeVLMDemo: cli(after)   9927056 B
+12-17 13:29:17.687 23640 23640 I EdgeVLMDemo: cli(before)  72096 B
+12-17 13:29:17.687 23640 23640 I EdgeVLMDemo: cli(gpu)     14010032 B
+12-17 13:29:17.687 23640 23640 I EdgeVLMDemo: cli(vulkan)  47163928 B
+12-17 13:29:17.687 23640 23640 I EdgeVLMDemo: total        299.97 MB
+12-17 13:29:17.697 23640 23640 I EdgeVLMDemo: == environment ==
+12-17 13:29:17.697 23640 23640 I EdgeVLMDemo: jni_mode     IN-PROCESS (libedgevlm_jni.so (OpenCL+KleidiAI))
+12-17 13:29:17.697 23640 23640 I EdgeVLMDemo: process_pid  javaPid=23640 == nativePid=23640 (SAME MAIN PROCESS)
+12-17 13:29:17.697 23640 23640 I EdgeVLMDemo: jni_devices  GPUOpenCL: QUALCOMM Adreno(TM) 750 (5551 MiB, 4527 MiB free) | CPU: CPU (11103 MiB, 11103 MiB free)
+12-17 13:29:17.697 23640 23640 I EdgeVLMDemo: model.gguf   241747456 B
+12-17 13:29:17.697 23640 23640 I EdgeVLMDemo: mmproj.gguf  58218688 B
+12-17 13:29:17.697 23640 23640 I EdgeVLMDemo: image        245235 B
+12-17 13:29:17.698 23640 23640 I EdgeVLMDemo: cli(after)   9927056 B
+12-17 13:29:17.698 23640 23640 I EdgeVLMDemo: cli(before)  72096 B
+12-17 13:29:17.698 23640 23640 I EdgeVLMDemo: cli(gpu)     14010032 B
+12-17 13:29:17.698 23640 23640 I EdgeVLMDemo: cli(vulkan)  47163928 B
+12-17 13:29:17.698 23640 23640 I EdgeVLMDemo: total        299.97 MB
+12-17 13:29:23.568 23640 14932 I EdgeVLMDemo: ============ K80 IN-PROCESS JNI BENCHMARK SUITE ============
+12-17 13:29:23.568 23640 14932 I EdgeVLMDemo: process_pid: javaPid=23640 == nativePid=23640 (SINGLE MAIN PROCESS, ZERO SUBPROCESSES)
+12-17 13:29:23.568 23640 14932 I EdgeVLMDemo: jni_lib=libedgevlm_jni.so (OpenCL+KleidiAI)
+12-17 13:29:23.568 23640 14932 I EdgeVLMDemo: jni_devices=GPUOpenCL: QUALCOMM Adreno(TM) 750 (5551 MiB, 4527 MiB free) | CPU: CPU (11103 MiB, 11103 MiB free)
+12-17 13:29:23.568 23640 14932 I EdgeVLMDemo: model=241747456 B (a01c21adaba9) mmproj=58218688 B (eb5f7b2efe08) total=299.97 MB
+12-17 13:29:23.569 23640 14932 I EdgeVLMDemo: === [1/3 J1_jni_cpu6] IN-PROCESS JNI pid=23640, 10 imgs, t=6 CPU-KleidiAI temp=25.2°C ===
+12-17 13:29:27.561 23640 14932 I EdgeVLMDemo: [J1_jni_cpu6] READY load=3.99s backend=JNI-CPU pid=23640 state=24880660B
+12-17 13:29:36.130 23640 14932 I EdgeVLMDemo:   [J1_jni_cpu6][0] wall=8.57s vit=3893ms tok=88 pid=23640
+12-17 13:29:44.565 23640 14932 I EdgeVLMDemo:   [J1_jni_cpu6][1] wall=8.43s vit=3919ms tok=70 pid=23640
+12-17 13:29:53.232 23640 14932 I EdgeVLMDemo:   [J1_jni_cpu6][2] wall=8.67s vit=3989ms tok=72 pid=23640
+12-17 13:30:01.873 23640 14932 I EdgeVLMDemo:   [J1_jni_cpu6][3] wall=8.64s vit=4057ms tok=66 pid=23640
+12-17 13:30:10.673 23640 14932 I EdgeVLMDemo:   [J1_jni_cpu6][4] wall=8.80s vit=4097ms tok=70 pid=23640
+12-17 13:30:19.766 23640 14932 I EdgeVLMDemo:   [J1_jni_cpu6][5] wall=9.09s vit=4153ms tok=82 pid=23640
+12-17 13:30:29.262 23640 14932 I EdgeVLMDemo:   [J1_jni_cpu6][6] wall=9.49s vit=4271ms tok=92 pid=23640
+12-17 13:30:38.533 23640 14932 I EdgeVLMDemo:   [J1_jni_cpu6][7] wall=9.27s vit=4289ms tok=77 pid=23640
+12-17 13:30:47.865 23640 14932 I EdgeVLMDemo:   [J1_jni_cpu6][8] wall=9.33s vit=4274ms tok=79 pid=23640
+12-17 13:30:57.599 23640 14932 I EdgeVLMDemo:   [J1_jni_cpu6][9] wall=9.73s vit=4417ms tok=88 pid=23640
+12-17 13:30:57.623 23640 14932 I EdgeVLMDemo: [J1_jni_cpu6] DONE [JNI-CPU] pid=23640 load=3.99s mean10=9.00s match5=8.62s amort=9.40s peakRSS=829MB pwr=6.75W (16.87mWh/img) A==A:true
+12-17 13:30:57.672 23640 14932 I EdgeVLMDemo: [cooldown 5s before J2_jni_cl_f16, temp=32.1°C]
+12-17 13:31:02.676 23640 14932 I EdgeVLMDemo: === [2/3 J2_jni_cl_f16] IN-PROCESS JNI pid=23640, 10 imgs, t=6 OpenCL remap=F16 temp=32.1°C ===
+12-17 13:31:34.019 23640 14932 I EdgeVLMDemo: [J2_jni_cl_f16] READY load=31.34s backend=JNI-CL:F16 pid=23640 state=24880660B
+12-17 13:31:39.358 23640 14932 I EdgeVLMDemo:   [J2_jni_cl_f16][0] wall=5.33s vit=1513ms tok=83 pid=23640
+12-17 13:31:44.929 23640 14932 I EdgeVLMDemo:   [J2_jni_cl_f16][1] wall=5.57s vit=1821ms tok=70 pid=23640
+12-17 13:31:50.060 23640 14932 I EdgeVLMDemo:   [J2_jni_cl_f16][2] wall=5.13s vit=1756ms tok=72 pid=23640
+12-17 13:31:54.873 23640 14932 I EdgeVLMDemo:   [J2_jni_cl_f16][3] wall=4.80s vit=1792ms tok=66 pid=23640
+12-17 13:32:00.016 23640 14932 I EdgeVLMDemo:   [J2_jni_cl_f16][4] wall=5.14s vit=1815ms tok=71 pid=23640
+12-17 13:32:05.766 23640 14932 I EdgeVLMDemo:   [J2_jni_cl_f16][5] wall=5.75s vit=1913ms tok=84 pid=23640
+12-17 13:32:11.964 23640 14932 I EdgeVLMDemo:   [J2_jni_cl_f16][6] wall=6.19s vit=1893ms tok=92 pid=23640
+12-17 13:32:18.251 23640 14932 I EdgeVLMDemo:   [J2_jni_cl_f16][7] wall=6.28s vit=1918ms tok=92 pid=23640
+12-17 13:32:23.966 23640 14932 I EdgeVLMDemo:   [J2_jni_cl_f16][8] wall=5.71s vit=1950ms tok=79 pid=23640
+12-17 13:32:29.752 23640 14932 I EdgeVLMDemo:   [J2_jni_cl_f16][9] wall=5.78s vit=1882ms tok=83 pid=23640
+12-17 13:32:29.817 23640 14932 I EdgeVLMDemo: [J2_jni_cl_f16] DONE [JNI-CL:F16] pid=23640 load=31.34s mean10=5.57s match5=5.19s amort=8.70s peakRSS=1702MB pwr=5.06W (7.83mWh/img) A==A:true
+12-17 13:32:29.998 23640 14932 I EdgeVLMDemo: [cooldown 5s before J3_jni_cl_q8, temp=35.0°C]
+12-17 13:32:35.003 23640 14932 I EdgeVLMDemo: === [3/3 J3_jni_cl_q8] IN-PROCESS JNI pid=23640, 10 imgs, t=6 OpenCL remap=Q8_0 temp=35.0°C ===
+12-17 13:32:40.202 23640 14932 I EdgeVLMDemo: [J3_jni_cl_q8] READY load=5.20s backend=JNI-CL:Q8_0 pid=23640 state=24880660B
+12-17 13:32:44.939 23640 14932 I EdgeVLMDemo:   [J3_jni_cl_q8][0] wall=4.74s vit=2001ms tok=82 pid=23640
+12-17 13:32:49.090 23640 14932 I EdgeVLMDemo:   [J3_jni_cl_q8][1] wall=4.15s vit=2017ms tok=68 pid=23640
+12-17 13:32:53.476 23640 14932 I EdgeVLMDemo:   [J3_jni_cl_q8][2] wall=4.36s vit=2047ms tok=72 pid=23640
+12-17 13:32:57.693 23640 14932 I EdgeVLMDemo:   [J3_jni_cl_q8][3] wall=4.20s vit=2043ms tok=66 pid=23640
+12-17 13:33:02.090 23640 14932 I EdgeVLMDemo:   [J3_jni_cl_q8][4] wall=4.40s vit=2024ms tok=71 pid=23640
+12-17 13:33:06.826 23640 14932 I EdgeVLMDemo:   [J3_jni_cl_q8][5] wall=4.73s vit=2031ms tok=76 pid=23640
+12-17 13:33:11.504 23640 14932 I EdgeVLMDemo:   [J3_jni_cl_q8][6] wall=4.67s vit=1963ms tok=77 pid=23640
+12-17 13:33:16.754 23640 14932 I EdgeVLMDemo:   [J3_jni_cl_q8][7] wall=5.24s vit=1975ms tok=92 pid=23640
+12-17 13:33:21.967 23640 14932 I EdgeVLMDemo:   [J3_jni_cl_q8][8] wall=5.20s vit=1984ms tok=80 pid=23640
+12-17 13:33:27.405 23640 14932 I EdgeVLMDemo:   [J3_jni_cl_q8][9] wall=5.44s vit=1994ms tok=82 pid=23640
+12-17 13:33:27.417 23640 14932 I EdgeVLMDemo: [J3_jni_cl_q8] DONE [JNI-CL:Q8_0] pid=23640 load=5.20s mean10=4.71s match5=4.37s amort=5.23s peakRSS=704MB pwr=6.06W (7.93mWh/img) A==A:true
+12-17 13:33:27.583 23640 14932 I EdgeVLMDemo: ========= JNI IN-PROCESS SCOREBOARD =========
+12-17 13:33:27.583 23640 14932 I EdgeVLMDemo: PID: 23640 == 23640 (SAME MAIN PROCESS)
+12-17 13:33:27.583 23640 14932 I EdgeVLMDemo: Xiaomi 24117RK2CC | 25.2->37.1C
+12-17 13:33:27.583 23640 14932 I EdgeVLMDemo: GRP          DEV        LOAD HOT5  AMOR  RSS   A=A
+12-17 13:33:27.583 23640 14932 I EdgeVLMDemo: J1_jni_cpu6  JNI-CPU     4.0  8.62  9.40  829M Y
+12-17 13:33:27.583 23640 14932 I EdgeVLMDemo: J2_jni_cl_f16 JNI-CL:F16 31.3  5.19  8.70 1702M Y
+12-17 13:33:27.583 23640 14932 I EdgeVLMDemo: J3_jni_cl_q8 JNI-CL:Q8_0  5.2  4.37  5.23  704M Y
+12-17 13:33:27.583 23640 14932 I EdgeVLMDemo: J3: 一名身穿绿色吊带上衣的女性，低头看向手中的黄色花朵，画面底部有仁...
+12-17 13:33:27.583 23640 14932 I EdgeVLMDemo: JSON已存Download | 点顶部「复制JSON」
+12-17 13:33:27.583 23640 14932 I EdgeVLMDemo: =============================================

@@ -1,0 +1,20 @@
+{
+  "mode": "jni_in_process_main_pid",
+  "java_pid": 23640,
+  "native_pid": 23640,
+  "same_process": true,
+  "jni_lib": "libedgevlm_jni.so (OpenCL+KleidiAI)",
+  "jni_devices": "GPUOpenCL: QUALCOMM Adreno(TM) 750 (5551 MiB, 4527 MiB free)\nCPU: CPU (11103 MiB, 11103 MiB free)",
+  "device": "Xiaomi 24117RK2CC",
+  "android": "15",
+  "sdk": 35,
+  "model_bytes": 241747456,
+  "model_sha256": "a01c21adaba9feddd29e3d36e8155c358577bb365ddc0ed5ba83cdf3907e22fe",
+  "mmproj_bytes": 58218688,
+  "mmproj_sha256": "eb5f7b2efe08ece0658fa3502df4776e0bfcf378812eacd39451ee6c715d93df",
+  "results": [
+    {"group":"J1_jni_cpu6","mode":"jni_in_process","pid":23640,"ok":true,"lib":"libedgevlm_jni.so (OpenCL+KleidiAI)","gpu_offload":"JNI-CPU","completed":10,"load_s":3.99,"cold1_s":12.56,"mean10_s":9.002,"match5_s":8.621,"amort_s":9.401,"peak_rss_mb":829,"avg_power_w":6.75,"energy_mwh_per_img":16.87,"temp_start_c":25.2,"temp_end_c":32.1,"a_eq_a":true,"ans0":"一名身穿绿色吊带上衣的女性，侧身伸出右手，手指指向画面右侧，背景为室内墙面。字幕显示仁和匠心止汗香体露国牌特字C20180715。","walls":[8.57,8.43,8.67,8.64,8.80,9.09,9.49,9.27,9.33,9.73],"toks":[88,70,72,66,70,82,92,77,79,88]},
+    {"group":"J2_jni_cl_f16","mode":"jni_in_process","pid":23640,"ok":true,"lib":"libedgevlm_jni.so (OpenCL+KleidiAI)","gpu_offload":"JNI-CL:F16","completed":10,"load_s":31.34,"cold1_s":36.67,"mean10_s":5.567,"match5_s":5.194,"amort_s":8.701,"peak_rss_mb":1702,"avg_power_w":5.06,"energy_mwh_per_img":7.83,"temp_start_c":32.1,"temp_end_c":35.0,"a_eq_a":true,"ans0":"一名身穿绿色吊带上衣的女性，闭眼看向手中的黄色花朵，画面底部有仁和匠心止汗香体露国妆特字C20180715等文字。","walls":[5.33,5.57,5.13,4.80,5.14,5.75,6.19,6.28,5.71,5.78],"toks":[83,70,72,66,71,84,92,92,79,83]},
+    {"group":"J3_jni_cl_q8","mode":"jni_in_process","pid":23640,"ok":true,"lib":"libedgevlm_jni.so (OpenCL+KleidiAI)","gpu_offload":"JNI-CL:Q8_0","completed":10,"load_s":5.20,"cold1_s":9.93,"mean10_s":4.712,"match5_s":4.369,"amort_s":5.232,"peak_rss_mb":704,"avg_power_w":6.06,"energy_mwh_per_img":7.93,"temp_start_c":35.0,"temp_end_c":37.1,"a_eq_a":true,"ans0":"一名身穿绿色吊带上衣的女性，低头看向手中的黄色花朵，画面底部有仁和匠心止汗香体露国妆特字C20180715等文字。","walls":[4.74,4.15,4.36,4.20,4.40,4.73,4.67,5.24,5.20,5.44],"toks":[82,68,72,66,71,76,77,92,80,82]}
+  ]
+}
